@@ -1,0 +1,1880 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>科目名そろえツール</title>
+<meta name="claude:search" content="弥生会計から書き出した仕訳CSVの勘定科目名を、会計大将に登録されている科目名に合わせて書き出す事務所向けツール。全角・半角のスペースや記号の違いを自動でそろえ、一致しない科目は候補から選んで顧問先ごとの辞書に保存し、職員のあいだで共有ファイルを通じて同期する。黒に近いグラファイトの地にアイボリーの文字とシャンパンゴールドのアクセント、見出しは明朝体の落ち着いた業務画面。会計ソフトのデータ移行、科目マッピング、名寄せツール。">
+<style>
+:root{color-scheme:dark;--bg:#0d0e10;--panel:#141619;--ink:#ece6da;--sub:#a39c8f;--line:#2a2b2f;--soft:#121417;--yel:#c9a96a;--gold:#c9a96a;--gold2:#e4cd98;--goldline:rgba(201,169,106,.38);--serif:"Yu Mincho","YuMincho","Hiragino Mincho ProN","Noto Serif JP",serif}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 16px/1.65 "Yu Gothic UI","Yu Gothic","Hiragino Sans",Meiryo,system-ui,sans-serif;letter-spacing:.02em;overflow-x:clip}
+h1,h2,h3{font-weight:700;line-height:1.15;margin:0}
+p{margin:0}
+.band{padding-block:clamp(24px,3.5vw,48px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin-inline:auto}
+button,select,input,textarea{font:inherit;font-size:16px;color:inherit}
+button{min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--bg);cursor:pointer}
+button:hover:not(:disabled){border-color:var(--ink)}
+button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700}
+button:disabled{opacity:.45;cursor:not-allowed}
+:focus-visible{outline:3px solid #2f6fed;outline-offset:2px}
+select,input[type=text],input[type=search],input[type=number],textarea{min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:8px 10px}
+.sub{color:var(--sub)}.small{font-size:14px}
+.scroll{overflow-x:auto}
+.hide{display:none!important}
+.btns{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.cd{font-family:"Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums;color:var(--sub);font-weight:400;font-size:14px;margin-inline-end:6px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--sub)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band">
+<style>
+header .wrap{display:grid;gap:16px}
+h1{font-size:clamp(32px,4.5vw,48px);letter-spacing:-.01em}
+.lead{max-width:64ch;font-size:17px}
+.priv{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--sub)}
+.priv svg{flex:none}
+.bar{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;justify-content:space-between;margin-top:4px}
+.bar .grp{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.bar label{font-weight:700}
+#cq{width:11em}
+#client{min-width:14em;max-width:100%}
+#me{width:9em}
+#storeWarn{border:1px solid var(--ink);border-radius:10px;padding:10px 14px;font-size:14px}
+#syncBar{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;justify-content:space-between;border:1px solid var(--ink);border-radius:10px;padding:8px 8px 8px 14px;font-size:15px}
+#syncBar .btns{gap:8px}
+</style>
+<div class="wrap">
+  <h1>科目名そろえツール</h1>
+  <p class="lead">弥生会計から書き出した仕訳CSVの勘定科目名を、会計大将に登録されている名前に合わせて書き出します。スペースや記号の全角・半角の違いは自動でそろえ、一致しない科目は一度決めれば顧問先ごとに覚えます。</p>
+  <p class="priv"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="7" width="11" height="7.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5 7V5a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>読み込んだ仕訳はこのパソコンのブラウザの中だけで処理され、外部には送信されません。</p>
+  <p id="storeWarn" class="hide">このブラウザでは辞書を自動で保存できません。作業の終わりに、下の「共有」で辞書を書き出してください。</p>
+  <div id="syncBar" class="hide" role="status"></div>
+  <div class="bar">
+    <div class="grp">
+      <label for="client">顧問先</label>
+      <input id="cq" type="search" placeholder="名前かコードで検索" aria-label="顧問先を検索">
+      <select id="client"></select>
+      <button id="addClient" type="button">顧問先を追加</button>
+      <button id="renClient" type="button">名前・コードを変更</button>
+      <button id="delClient" type="button">削除</button>
+      <button id="dictBtn" type="button">辞書を見る・直す</button>
+    </div>
+    <div class="grp">
+      <label for="me">担当者</label>
+      <input id="me" type="text" placeholder="名前" autocomplete="off">
+    </div>
+  </div>
+</div>
+</header>
+
+<section class="band" id="work" style="padding-top:0">
+<style>
+#guide{border:1px solid var(--gold);border-radius:10px;background:var(--panel);padding:18px 20px;margin-bottom:18px;display:grid;gap:14px}
+#guide ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+#guide li{border-top:3px solid #3b3c40;padding-top:8px;font-size:14px;color:var(--sub)}
+#guide li.done{border-color:#6e675a}
+#guide li.now{border-color:var(--gold);color:var(--ink);font-weight:700}
+#guide .gt{font-size:19px;font-weight:700}
+@media(max-width:600px){#guide ol{grid-template-columns:1fr;gap:4px}#guide li{border-top:0;border-inline-start:3px solid #3b3c40;padding:2px 0 2px 10px}}
+.inputs{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+@media(max-width:760px){.inputs{grid-template-columns:1fr}}
+.card{border:2px dashed var(--line);border-radius:12px;padding:16px 18px;display:grid;gap:10px;align-content:start}
+.cap{font-weight:700;font-size:18px}
+#mCard{border-style:solid}
+#mCard.need{border-color:var(--ink)}
+#mState b,#fileName b{font-family:"Segoe UI",system-ui,sans-serif}
+#mState b{font-size:22px}
+#mCard.need #mState{background:var(--yel);color:#101418;border-radius:6px;padding:4px 10px;font-weight:700;justify-self:start}
+#drop.on{border-color:var(--ink);background:var(--soft)}
+#fileName{font-weight:700;word-break:break-all}
+#mdlg{width:min(94vw,760px)}
+#mgridWrap{border:1px solid var(--line);border-radius:8px;max-height:260px;overflow:auto}
+#mgrid{font-size:14px;border-collapse:collapse;width:max-content;min-width:100%}
+#mgrid th,#mgrid td{padding:4px 10px;border-bottom:1px solid var(--line);border-right:1px solid var(--line);white-space:nowrap;max-width:14em;overflow:hidden;text-overflow:ellipsis;text-align:start}
+#mgrid thead th{position:sticky;top:0;background:var(--soft);padding:0}
+#mgrid thead button{border:0;border-radius:0;width:100%;min-height:40px;font-weight:700;background:transparent}
+#mgrid .n{background:var(--yel);color:#101418;font-weight:700}
+#mgrid .c{background:var(--soft);font-weight:700}
+#mgrid thead th.n button{color:#101418}
+#mdlg .opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+#mprev{margin:0;padding-inline-start:1.2em;color:var(--sub)}
+.chk{display:flex!important;gap:8px;align-items:center;min-height:44px;font-weight:400!important}
+.chk input{width:20px;height:20px}
+#warn{margin-top:12px;font-size:15px;font-weight:700;border-inline-start:4px solid var(--yel);padding:4px 0 4px 12px}
+.figs{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,3fr);border-top:2px solid var(--ink);border-bottom:1px solid var(--line);margin-top:18px}
+.key{background:var(--yel);color:#101418;padding:18px 20px;display:grid;align-content:center;gap:4px}
+.key b{font-family:"Segoe UI",system-ui,sans-serif;font-size:clamp(44px,6vw,64px);line-height:1}
+.key span{font-weight:700}
+.key small{font-size:14px}
+.key.ok,.key.none{background:var(--soft);color:var(--ink)}
+.frow{display:grid;grid-template-columns:repeat(auto-fit,minmax(108px,1fr))}
+.frow div{padding:14px 16px;border-left:1px solid var(--line)}
+.frow b{display:block;font-family:"Segoe UI",system-ui,sans-serif;font-size:28px;line-height:1.2;font-variant-numeric:tabular-nums}
+.frow span{font-size:14px;color:var(--sub)}
+@media(max-width:640px){.figs{grid-template-columns:1fr}.frow div{border-left:0;border-top:1px solid var(--line)}}
+.tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin:22px 0 8px}
+.tools .r{display:flex;flex-wrap:wrap;gap:10px}
+.seg{display:inline-flex;flex-wrap:wrap;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{border:0;border-radius:0;border-right:1px solid var(--line)}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:700}
+#q{width:13em}
+#bulkBtn{border-color:var(--ink);font-weight:700}
+table{width:100%;border-collapse:collapse}
+th{text-align:start;font-size:14px;font-weight:600;color:var(--sub);padding:10px 12px;border-bottom:1px solid var(--ink)}
+td{padding:14px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+.num{text-align:end;font-variant-numeric:tabular-nums;white-space:nowrap}
+.nm{font-weight:700;font-size:17px;word-break:break-all}
+.ws{font-style:normal;background:var(--yel);color:#101418;border-radius:3px;padding:0 2px;font-size:.8em;margin-inline:1px}
+.bd{display:inline-block;font-size:14px;padding:2px 10px;border-radius:999px;border:1px solid var(--line);white-space:nowrap}
+.bd.auto,.bd.dict{border-color:var(--ink)}
+.bd.pend{background:var(--yel);color:#101418;border-color:var(--yel);font-weight:700}
+.bd.new{border:1px dashed var(--ink)}
+.cands{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.cand{font-weight:700;text-align:start;padding-block:6px}
+.cand.oth{border-color:var(--ink);border-width:2px}
+.pct{margin-inline-start:8px;color:var(--sub);font-weight:400;font-size:14px}
+.more{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.more input{flex:1 1 13em;max-width:22em}
+.note{margin-bottom:8px;font-size:14px;font-weight:700}
+.to{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline}
+.to b{font-size:17px;word-break:break-all}
+.link{border:0;background:none;text-decoration:underline;padding:0 4px;color:var(--sub);min-height:36px}
+#emptyRow{padding:24px 4px;color:var(--sub)}
+tr.just td{background:var(--soft)}
+</style>
+<div class="wrap">
+  <div id="guide" class="hide" role="region" aria-label="はじめての案内"></div>
+  <div class="inputs">
+    <div class="card" id="mCard">
+      <p class="cap">1. 会計大将の勘定科目一覧</p>
+      <p id="mState"></p>
+      <p class="sub small">そろえる先になる「正解の名前」です。会計大将の「実在科目登録リスト(詳細)」をCSVで書き出して読み込みます。顧問先ごとに最初の1回だけで、次からは保存されています。</p>
+      <div class="btns">
+        <button id="mcsvBtn" type="button">科目一覧のCSVを読み込む</button>
+        <button id="mShow" type="button">一覧を見る・直す</button>
+        <button id="mRecol" type="button" class="hide">列を選び直す</button>
+        <input id="mcsvIn" type="file" accept=".csv,.txt,text/csv" class="hide">
+      </div>
+    </div>
+    <div class="card" id="drop">
+      <p class="cap">2. 弥生の仕訳CSV</p>
+      <div id="fileinfo"><p id="fileName"></p><p id="fileSub" class="sub small"></p></div>
+      <div class="btns">
+        <button id="openBtn" class="pri" type="button">弥生のCSVを開く</button>
+        <button id="closeBtn" type="button" class="hide">閉じる</button>
+        <input id="fileIn" type="file" accept=".csv,.txt,text/csv" class="hide">
+      </div>
+    </div>
+  </div>
+  <p id="warn" class="hide"></p>
+
+  <div class="figs" id="figs">
+    <div class="key none" id="key"></div>
+    <div class="frow" id="frow"></div>
+  </div>
+
+  <div class="tools">
+    <div class="seg" role="group" aria-label="表示する科目">
+      <button type="button" data-f="pend" aria-pressed="true">要確認</button>
+      <button type="button" data-f="chg" aria-pressed="false">書き換わるもの</button>
+      <button type="button" data-f="all" aria-pressed="false">すべて</button>
+    </div>
+    <div class="r">
+      <button id="bulkBtn" type="button" class="hide"></button>
+      <input id="q" type="search" placeholder="科目名で絞り込み" aria-label="科目名で絞り込み">
+      <button id="undoBtn" type="button" disabled>元に戻す</button>
+    </div>
+  </div>
+  <div class="scroll">
+    <table id="tbl" class="stack">
+      <thead><tr><th style="width:24%">弥生の科目名</th><th class="num" style="width:7%">件数</th><th style="width:14%">状態</th><th>会計大将の科目</th></tr></thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </div>
+  <p id="emptyRow" class="hide"></p>
+  <datalist id="mlist"></datalist>
+</div>
+</section>
+
+<section class="band" id="out">
+<style>
+#out{background:var(--soft)}
+#out .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;align-items:start}
+@media(max-width:760px){#out .wrap{grid-template-columns:1fr}}
+#out h2,#setup h2{font-size:clamp(22px,2.6vw,28px)}
+#out .col{display:grid;gap:12px}
+#outSum{font-size:17px}
+#outSum b{font-family:"Segoe UI",system-ui,sans-serif}
+#balance{font-size:15px}
+#balance b{font-family:"Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+#doneBox{border:2px solid var(--ink);border-radius:12px;padding:16px 18px;background:var(--bg);display:grid;gap:10px}
+#doneBox h3{font-size:19px}
+#doneMsg{font-weight:700;word-break:break-all}
+#out .side{display:grid;gap:14px}
+#newbox{border:1px dashed var(--ink);border-radius:12px;padding:16px 18px;background:var(--bg);display:grid;gap:10px}
+#newbox h3{font-size:19px}
+#newList{margin:0;padding-inline-start:1.2em;font-weight:700}
+</style>
+<div class="wrap">
+  <div class="col">
+    <h2>会計大将用のCSVを書き出す</h2>
+    <p id="outSum" class="sub"></p>
+    <p id="balance" class="hide"></p>
+    <div><button id="exportBtn" class="pri" type="button" disabled>CSVを書き出す</button></div>
+    <p class="small sub">押すと、書き換わる科目の件数と金額の一覧が出ます。確かめてから書き出せます。</p>
+    <p class="small sub">書き出したCSVは、会計大将の「4.データ連動」→「3.汎用データ交換」→「11 インポート処理」で、いつもの弥生用パターンを選んで取り込みます。ファイルの形は弥生のときのままで、勘定科目名だけが書き換わります。</p>
+  </div>
+  <div class="side">
+  <div id="doneBox" class="hide">
+    <h3>書き出しました</h3>
+    <p id="doneMsg"></p>
+    <div class="btns"><button id="nextBtn" class="pri" type="button">次の作業を始める</button></div>
+    <p class="small sub">「次の作業を始める」を押すと、画面が最初の状態に戻ります。顧問先を選んで、次の弥生のCSVを開いてください。同じ内容をもう一度書き出すときは、「CSVを書き出す」をもう一度押します。</p>
+  </div>
+  <div id="newbox" class="hide">
+    <h3>会計大将に登録が必要な科目</h3>
+    <p class="small">取り込む前に、この顧問先の会計大将へ次の名前で勘定科目を登録してください。登録したら「登録済みにする」を押します。</p>
+    <ul id="newList"></ul>
+    <div class="btns"><button id="copyNew" type="button">名前をコピー</button><button id="doneNew" type="button">登録済みにする</button></div>
+  </div>
+  </div>
+</div>
+</section>
+
+<section class="band" id="setup">
+<style>
+#setup .wrap{display:grid}
+details{border-top:1px solid var(--line)}
+details:last-child{border-bottom:1px solid var(--line)}
+summary{cursor:pointer;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;min-height:56px;padding-block:14px;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary::before{content:"+";font:700 22px/1 system-ui,sans-serif;width:18px}
+details[open] summary::before{content:"−"}
+.pane{display:grid;gap:12px;padding:0 0 26px 32px}
+@media(max-width:600px){.pane{padding-inline-start:0}}
+.pane h3{font-size:18px;margin-top:8px}
+.pane ol,.pane ul{margin:0;padding-inline-start:1.3em;display:grid;gap:6px}
+#master{width:100%;min-height:240px;resize:vertical;line-height:1.7}
+#dupNote{font-size:14px;font-weight:700}
+.opts2{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px}
+.opts2 label{display:grid;gap:6px;font-weight:600}
+@media(min-width:601px){.tbl2 td,.tbl2 th{padding:10px 12px}}
+</style>
+<div class="wrap">
+  <details id="masterBox">
+    <summary><h2>会計大将の勘定科目一覧</h2><span class="sub" id="mcount"></span></summary>
+    <div class="pane">
+      <p>1行に1科目です。直接書き換えることもでき、内容は自動で保存されます。科目一覧のCSVを読み込み直すと、この内容は置き換わります。</p>
+      <p id="dupNote" class="hide"></p>
+      <textarea id="master" aria-label="会計大将の勘定科目一覧（1行に1科目）" spellcheck="false"></textarea>
+      <p class="small sub" id="addedNote"></p>
+    </div>
+  </details>
+
+  <details id="dictBox">
+    <summary><h2>共有（職員で同じ辞書を使う）</h2><span class="sub" id="dcount"></span></summary>
+    <div class="pane">
+      <p>候補から決めた対応は顧問先ごとの辞書に保存され、次からは自動で変換されます。辞書の中身は、画面の上の「辞書を見る・直す」で確認・変更・削除できます。</p>
+      <div><button id="dictBtn2" type="button">この顧問先の辞書を開く</button></div>
+      <div id="fsBox" class="hide">
+        <h3>共有フォルダのファイルと同期（おすすめ）</h3>
+        <p class="small">事務所の共有フォルダに辞書ファイルを1つ置き、全員がそれを選んでおきます。「今すぐ同期」を押すと、共有ファイルの内容とこのパソコンの内容を合わせて、両方を最新にします。CSVを書き出したときも自動で同期します。</p>
+        <p id="fsState" class="small sub"></p>
+        <div class="btns"><button id="fsSync" type="button" class="pri">今すぐ同期</button><button id="fsOpen" type="button">共有ファイルを選ぶ</button><button id="fsCreate" type="button">共有ファイルを新しく作る</button></div>
+      </div>
+      <h3>ファイルで受け渡す</h3>
+      <p class="small">同期が使えないときは、辞書をファイルに書き出し、ほかのパソコンで読み込みます。読み込むと、このパソコンの辞書と合わせて、あとから決めたほうの対応が残ります。削除した対応や顧問先も反映されます。</p>
+      <div class="btns">
+        <button id="dExport" type="button">辞書を書き出す</button>
+        <button id="dImportBtn" type="button">辞書を読み込む</button>
+        <input id="dImportIn" type="file" accept=".json,application/json" class="hide">
+      </div>
+    </div>
+  </details>
+
+  <details id="histBox">
+    <summary><h2>作業の記録</h2><span class="sub" id="hcount"></span></summary>
+    <div class="pane">
+      <p class="small sub">この顧問先でCSVを書き出した記録です。共有ファイルと同期すると、ほかの職員の記録も見られます。</p>
+      <div class="scroll">
+        <table id="histTbl" class="stack tbl2">
+          <thead><tr><th>日時</th><th>担当者</th><th>ファイル</th><th class="num">仕訳の行数</th><th class="num">書き換え</th></tr></thead>
+          <tbody id="hbody"></tbody>
+        </table>
+      </div>
+      <p id="hEmpty" class="sub small hide">まだ記録はありません。</p>
+    </div>
+  </details>
+
+  <details id="bkBox">
+    <summary><h2>自動バックアップ</h2><span class="sub" id="bkSum"></span></summary>
+    <div class="pane">
+      <p>辞書・勘定科目一覧・作業の記録を、このブラウザの中に自動で残します。作業した日ごとに最後の状態を14日分と、削除や読み込みなど大きな操作の直前を10回分です。</p>
+      <p class="small sub">ブラウザの閲覧データを消すと、バックアップも一緒に消えます。パソコンの故障にも備えるには、共有ファイルとの同期か「辞書を書き出す」も使ってください。</p>
+      <div class="scroll">
+        <table id="bkTbl" class="stack tbl2">
+          <thead><tr><th>日時</th><th>内容</th><th class="num">顧問先</th><th class="num">辞書の対応</th><th></th></tr></thead>
+          <tbody id="bkBody"></tbody>
+        </table>
+      </div>
+      <p id="bkEmpty" class="sub small hide"></p>
+    </div>
+  </details>
+
+  <details id="helpBox">
+    <summary><h2>使い方</h2></summary>
+    <div class="pane">
+      <div><button id="guideShow" type="button">はじめての案内を表示する</button></div>
+      <h3>事務所で使い始めるとき</h3>
+      <ol id="setupWeb" class="hide">
+        <li>このページのアドレス（URL）を、各自のEdgeかChromeでブックマークします。インストールは要りません。</li>
+        <li>1人が下の「共有」の「共有ファイルを新しく作る」で、事務所の共有フォルダに辞書ファイルを作ります。ほかの人は「共有ファイルを選ぶ」で、そのファイルを選びます。これで全員が同じ辞書を使えます。</li>
+        <li>毎回同じブラウザで開いてください。EdgeとChromeでは、保存される場所が別になります。</li>
+        <li>ツールが新しくなると、開き直したときに自動で最新版になります。辞書や科目一覧は消えません。</li>
+        <li>画面はインターネットから読み込みますが、開いたCSVや辞書はこのパソコンの中だけで処理され、どこにも送信されません。</li>
+      </ol>
+      <ol id="setupFile">
+        <li>このファイル（科目名そろえツール.html）を、事務所の共有フォルダに置きます。各自、ダブルクリックしてEdgeかChromeで開きます。デスクトップにショートカットを作っておくと便利です。</li>
+        <li>1人が下の「共有」の「共有ファイルを新しく作る」で、同じ共有フォルダに辞書ファイルを作ります。ほかの人は「共有ファイルを選ぶ」で、そのファイルを選びます。これで6人が同じ辞書を使えます。</li>
+        <li>毎回同じブラウザで開いてください。EdgeとChromeでは、保存される場所が別になります。</li>
+        <li>ツールを新しくするときは、同じ場所に同じ名前で上書きします。辞書や科目一覧は消えません。</li>
+      </ol>
+      <h3>初めての顧問先</h3>
+      <ol>
+        <li>「顧問先を追加」で名前と、あれば顧問先コードを入れます。科目体系が同じ顧問先があれば、その一覧をコピーできます。</li>
+        <li>会計大将で「科目情報」→「勘定科目」→「印刷」と進み、「印刷条件設定」で「実在科目登録リスト(詳細)」を選んで、CSVでファイル出力します。</li>
+        <li>「1. 会計大将の勘定科目一覧」の「科目一覧のCSVを読み込む」で、そのファイルを読み込みます。科目名の列が分からないときだけ、どの列かを選ぶ画面が出ます。読み込めると「〇科目を読み込み済み」と表示されます。</li>
+      </ol>
+      <h3>毎回の作業</h3>
+      <ol>
+        <li>弥生会計で「仕訳日記帳」を開き、「ファイル」→「エクスポート」で、書式「弥生インポート形式」、区切り文字「カンマ(CSV)形式」で書き出します。</li>
+        <li>顧問先を選んで「弥生のCSVを開く」で読み込みます。全角・半角などの違いは自動でそろい、辞書にある科目も変換されます。</li>
+        <li>要確認の科目を決めます。「他の顧問先で使用」の候補があれば、「他の顧問先と同じにする」でまとめて決められます。</li>
+        <li>「CSVを書き出す」を押し、書き換わる科目の件数と金額を確かめて「この内容で書き出す」を押します。</li>
+        <li>会計大将の「11 インポート処理」でいつもの弥生用パターンを選んで取り込みます。</li>
+        <li>「新規登録」にした科目は、取り込む前に会計大将へ登録しておきます。</li>
+      </ol>
+      <h3>間違えたとき</h3>
+      <ul>
+        <li>直前の操作は「元に戻す」（Ctrl＋Z）で取り消せます。ページを開き直すと、それより前には戻れません。</li>
+        <li>決めた直後は、画面の下に出る「取り消す」を押せば元に戻ります。</li>
+        <li>今回決めた科目は、要確認の一覧にそのまま残ります。その行の「変える」で選び直し、「取り消す」で要確認に戻せます。前に決めた科目は、表示を「書き換わるもの」にすると直せます。</li>
+        <li>画面の上の「辞書を見る・直す」で、保存された対応を探して、変える・削除・追加ができます。お試しで決めたものは「すべて削除」でまとめて消せます。</li>
+        <li>何日か前の状態に戻したいときは、「自動バックアップ」で日時を選んで「戻す」を押します。顧問先を1つだけ戻すこともできます。</li>
+        <li>元の弥生のCSVは書き換えないので、何度でも読み込み直せます。</li>
+      </ul>
+      <p class="small sub">会計ソフトの画面やメニューの名前は、バージョンによって少し違うことがあります。</p>
+    </div>
+  </details>
+
+  <details id="optBox">
+    <summary><h2>詳細設定</h2></summary>
+    <div class="pane">
+      <div class="opts2">
+        <label for="colDr">借方勘定科目の列（左から何列目か）<span class="sub small" id="colDrL"></span>
+          <input id="colDr" type="number" min="1" max="95" inputmode="numeric"></label>
+        <label for="colCr">貸方勘定科目の列（左から何列目か）<span class="sub small" id="colCrL"></span>
+          <input id="colCr" type="number" min="1" max="95" inputmode="numeric"></label>
+        <label for="outEnc">書き出す文字コード
+          <select id="outEnc"><option value="same">読み込んだファイルと同じ</option><option value="shift_jis">Shift_JIS</option><option value="utf-8">UTF-8</option></select></label>
+      </div>
+      <p class="small sub">弥生インポート形式では、借方勘定科目が5列目（E列）、貸方勘定科目が11列目（K列）で、その4列右（I列・O列）が金額です。1列目が識別フラグ（2000、2111など）の行だけを書き換え、それ以外の行と列はそのまま残します。</p>
+    </div>
+  </details>
+</div>
+</section>
+
+<footer class="band" style="padding-top:0">
+<p class="small sub wrap">科目名そろえツール 1.11（2026年12月24日）</p>
+</footer>
+
+<dialog id="ndlg">
+<style>
+dialog{border:1px solid var(--line);border-radius:14px;padding:22px;width:min(92vw,460px);background:var(--bg);color:var(--ink)}
+dialog::backdrop{background:rgb(0 0 0/.4)}
+dialog form{display:grid;gap:12px}
+dialog h3{font-size:20px}
+dialog label{display:grid;gap:6px;font-weight:600}
+dialog .btns{justify-content:flex-end;margin-top:6px}
+#nErr{font-size:14px;font-weight:700}
+</style>
+<form id="nForm">
+  <h3 id="nTitle"></h3>
+  <label for="nName">顧問先の名前<input id="nName" type="text" autocomplete="off"></label>
+  <label for="nCode">顧問先コード（任意）<input id="nCode" type="text" autocomplete="off" inputmode="numeric"></label>
+  <label for="nCopy" id="nCopyWrap">会計大将の勘定科目一覧<select id="nCopy"></select></label>
+  <p id="nErr" class="hide"></p>
+  <div class="btns"><button id="nNo" type="button">やめる</button><button id="nOk" class="pri" type="submit">決定</button></div>
+</form>
+</dialog>
+
+<dialog id="mdlg">
+<form id="mForm">
+  <h3>どの列が科目名か選んでください</h3>
+  <p class="small">科目名の列を自動で決められませんでした（見出しに「科目名」がなく、中身でも1つに絞れませんでした）。下の表はファイルの先頭部分です。「現金」「普通預金」のような科目名が並んでいる列の、上のアルファベット（A・B・C…）を押してください。黄色になった列が科目名として読み込まれます。</p>
+  <div id="mgridWrap"><table id="mgrid"></table></div>
+  <div class="opts">
+    <label for="mcol">科目名が入っている列<select id="mcol"></select></label>
+    <label for="mcode">科目コードが入っている列（任意）<select id="mcode"></select></label>
+  </div>
+  <label class="chk" for="mhead"><input id="mhead" type="checkbox"> 見出しの行と、それより上の表題などは読み込まない</label>
+  <p class="small sub">読み込まれる科目（先頭の5件）</p>
+  <ol id="mprev"></ol>
+  <div class="btns"><button id="mCancel" type="button">やめる</button><button id="mApply" class="pri" type="submit">この内容で読み込む</button></div>
+</form>
+</dialog>
+
+<dialog id="ddlg" aria-labelledby="dTitle">
+<style>
+#ddlg{width:min(96vw,980px);max-height:90vh;padding:0;overflow:hidden}
+#ddlg[open]{display:flex;flex-direction:column}
+#ddlg .dh{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:18px 22px 10px;border-bottom:1px solid var(--line)}
+#ddlg .db{padding:12px 22px 22px;overflow:auto;display:grid;gap:12px;align-content:start}
+.dtools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.dtools .g{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+#dq{width:16em}
+#dAddRow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+#dAddRow input{flex:1 1 12em}
+#dictTbl td{vertical-align:middle}
+#dictTbl input[type=checkbox],#dAll{width:20px;height:20px}
+#dictTbl .ed{display:flex;flex-wrap:wrap;gap:8px}
+#dictTbl .ed input{flex:1 1 12em;min-width:10em}
+#dictTbl .ng{display:block;font-size:13px;font-weight:700}
+</style>
+  <div class="dh"><h3 id="dTitle">辞書</h3><button id="dClose" type="button">閉じる</button></div>
+  <div class="db">
+    <p class="small sub">弥生の科目名を、会計大将のどの科目に書き換えるかの一覧です。CSVを開くと、ここにある科目は自動で変換されます。間違いは「変える」で直し、要らないものは「削除」します。どの操作も、直後なら「取り消す」で戻せます。</p>
+    <div class="dtools">
+      <div class="g">
+        <input id="dq" type="search" placeholder="科目名・コードで探す" aria-label="辞書を探す">
+        <select id="dsort" aria-label="並び順"><option value="new">新しく決めた順</option><option value="name">弥生の科目名の順</option><option value="to">会計大将の科目の順</option></select>
+      </div>
+      <div class="g">
+        <button id="dDelSel" type="button" disabled>選んだものを削除</button>
+        <button id="dDelAll" type="button">すべて削除</button>
+      </div>
+    </div>
+    <div id="dAddRow">
+      <b>対応を追加</b>
+      <input id="dAddSrc" type="text" placeholder="弥生の科目名" aria-label="弥生の科目名" autocomplete="off">
+      <span aria-hidden="true">→</span>
+      <input id="dAddTo" type="text" list="mlist" placeholder="会計大将の科目（名前かコード）" aria-label="会計大将の科目" autocomplete="off">
+      <button id="dAddBtn" type="button">追加</button>
+    </div>
+    <div class="scroll">
+      <table id="dictTbl" class="stack tbl2">
+        <thead><tr><th style="width:44px"><input type="checkbox" id="dAll" aria-label="表示しているものをすべて選ぶ"></th><th>弥生の科目名</th><th>会計大将の科目</th><th>決めた人・日</th><th></th></tr></thead>
+        <tbody id="dbody"></tbody>
+      </table>
+    </div>
+    <p id="dEmpty" class="sub hide"></p>
+  </div>
+</dialog>
+
+<dialog id="xdlg" aria-labelledby="xTitle">
+<style>
+#xdlg{width:min(96vw,900px);max-height:90vh;padding:0;overflow:hidden}
+#xdlg[open]{display:flex;flex-direction:column}
+#xdlg .dh{padding:18px 22px 12px;border-bottom:1px solid var(--goldline);display:grid;gap:6px}
+#xdlg .db{padding:14px 22px;overflow:auto;display:grid;gap:14px;align-content:start}
+#xdlg .btns{padding:12px 22px 18px;border-top:1px solid var(--line);margin:0}
+#xWho{font-size:18px;font-weight:700;word-break:break-all}
+@media(min-width:601px){#xdlg td{padding:10px 12px}}
+#xdlg .al{border-inline-start:4px solid var(--gold);padding:4px 0 4px 12px;font-weight:700;font-size:15px}
+#xdlg .ar{color:var(--sub);margin-inline:4px}
+#xdlg .mg{display:block;font-size:14px;color:var(--gold2)}
+#xdlg summary{min-height:44px;padding-block:8px;font-weight:700}
+</style>
+  <div class="dh"><h3 id="xTitle">この内容で書き出しますか？</h3><p id="xWho"></p><p id="xSum" class="sub small"></p></div>
+  <div class="db" id="xBody"></div>
+  <div class="btns"><button id="xNo" type="button">やめる</button><button id="xOk" class="pri" type="button">この内容で書き出す</button></div>
+</dialog>
+
+<dialog id="rdlg">
+<form id="rForm">
+  <h3>バックアップから戻す</h3>
+  <p id="rMsg"></p>
+  <label for="rWho">戻す顧問先<select id="rWho"></select></label>
+  <p class="small sub">選んだ顧問先の辞書と勘定科目一覧が、この時点の内容になります。バックアップより後に追加した顧問先や、作業の記録は消えません。共有ファイルと同期すると、ほかの職員にも反映されます。</p>
+  <div class="btns"><button id="rNo" type="button">やめる</button><button class="pri" type="submit">戻す</button></div>
+</form>
+</dialog>
+
+<dialog id="cdlg">
+<form id="cForm">
+  <h3 id="cTitle"></h3>
+  <p id="cMsg"></p>
+  <div class="btns"><button id="cNo" type="button">やめる</button><button id="cOk" class="pri" type="submit"></button></div>
+</form>
+</dialog>
+
+<style>
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:10px;width:max-content;max-width:min(92vw,560px);opacity:0;pointer-events:none;transition:opacity .2s;z-index:10;font-size:15px}
+#toast.on{opacity:1}
+#toast.on.act{pointer-events:auto;display:flex;gap:14px;align-items:center}
+#toast button{min-height:36px;padding:0 12px;background:transparent;color:inherit;border:1px solid currentColor;font-weight:700;flex:none}
+</style>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<style id="luxe">
+/* 見た目だけの上書き：グラファイト×アイボリー×シャンパンゴールド、見出しは明朝体 */
+h1,h2,h3,.cap{font-family:var(--serif);font-weight:600;letter-spacing:.06em}
+h1{font-size:clamp(34px,4.6vw,52px);letter-spacing:.1em;line-height:1.1}
+header.band{background:radial-gradient(900px 420px at 10% -25%,#20221f 0%,rgba(13,14,16,0) 70%),var(--bg);border-bottom:1px solid var(--goldline);padding-bottom:clamp(22px,3vw,36px)}
+header h1::after{content:"";display:block;width:72px;height:1px;background:var(--gold);margin-top:18px}
+.lead{color:#d3ccbe}
+.priv{color:#b7ab92}
+.bar label{font-family:var(--serif);letter-spacing:.08em;font-weight:600}
+button{background:transparent;border-color:#3b3c40;border-radius:6px;letter-spacing:.04em;transition:border-color .15s,background-color .15s,color .15s}
+button:hover:not(:disabled){border-color:var(--gold);color:var(--gold2)}
+button.pri{background:linear-gradient(180deg,#d8bc80,#b8975a);color:#15120c;border-color:#c9a96a;font-weight:700}
+button.pri:hover:not(:disabled){background:linear-gradient(180deg,#e4c98f,#c4a264);color:#15120c}
+button:disabled{opacity:.35}
+:focus-visible{outline:2px solid var(--gold2);outline-offset:2px}
+select,input[type=text],input[type=search],input[type=number],textarea{background:#0a0b0d;border-color:#35363b;border-radius:6px;color:var(--ink)}
+select:hover,input[type=text]:hover,input[type=search]:hover,input[type=number]:hover,textarea:hover{border-color:#55534d}
+input::placeholder,textarea::placeholder{color:#746e63}
+input[type=checkbox]{accent-color:var(--gold)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px}
+#drop{border-style:dashed;border-color:#3b3c40}
+#drop.on{border-color:var(--gold);background:#17181b}
+#mCard.need{border-color:var(--gold)}
+#mCard.need #mState{background:var(--gold);color:#15120c}
+#mState b,#fileName b{font-family:var(--serif)}
+#warn{border-inline-start-color:var(--gold)}
+#syncBar,#storeWarn{border-color:var(--goldline);background:#121316}
+.figs{border-top:1px solid var(--gold);border-bottom:1px solid var(--line);background:var(--panel)}
+.key{background:transparent;color:var(--ink);border-right:1px solid var(--line);box-shadow:inset 3px 0 0 var(--gold)}
+.key b{font-family:var(--serif);color:var(--gold2);font-weight:500}
+.key span{letter-spacing:.06em}
+.key small{color:#cfc8ba}
+.key.ok,.key.none{background:transparent;box-shadow:none}
+.key.ok b,.key.none b{color:var(--ink)}
+.frow b{font-family:var(--serif);font-weight:500}
+.seg{border-color:#3b3c40}
+.seg button{border-right-color:#3b3c40}
+.seg button[aria-pressed=true]{background:#221f19;color:var(--gold2);box-shadow:inset 0 -2px 0 var(--gold)}
+#bulkBtn{border-color:var(--gold);color:var(--gold2)}
+th{border-bottom:1px solid var(--goldline);letter-spacing:.06em}
+td{border-bottom-color:#232427}
+.nm{font-weight:600}
+.bd{border-color:#3b3c40;letter-spacing:.04em}
+.bd.auto,.bd.dict{border-color:#6e675a;color:#ddd5c6}
+.bd.pend{background:var(--gold);color:#15120c;border-color:var(--gold)}
+.bd.new{border-color:var(--gold);color:var(--gold2)}
+.cand.oth{border-color:var(--gold);border-width:1px;box-shadow:inset 0 0 0 1px var(--goldline)}
+.link{color:#bcae92}
+.link:hover:not(:disabled){color:var(--gold2)}
+tr.just td{background:#16171a}
+.ws{background:var(--gold);color:#15120c}
+.cd{color:#93897a}
+#out{background:linear-gradient(180deg,#131417,#0f1012);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+#doneBox{border:1px solid var(--gold);background:var(--panel)}
+#newbox{border-color:var(--goldline);background:var(--panel)}
+details{border-top-color:var(--line)}
+details:last-child{border-bottom-color:var(--line)}
+summary::before{color:var(--gold);font-weight:400}
+summary:hover h2{color:var(--gold2)}
+dialog{background:var(--panel);border-color:#36373c;color:var(--ink);box-shadow:0 30px 80px rgba(0,0,0,.65)}
+dialog::backdrop{background:rgba(5,6,8,.72)}
+#ddlg .dh{border-bottom-color:var(--goldline)}
+#dAddRow{background:#111215;border-color:#2c2d31}
+#mgridWrap{border-color:#2c2d31}
+#mgrid th,#mgrid td{border-color:#26272b}
+#mgrid thead th{background:#1a1b1f}
+#mgrid .n{background:var(--gold);color:#15120c}
+#mgrid .c{background:#1f1d19}
+#mgrid thead th.n button{color:#15120c}
+#toast{background:#17181b;color:var(--ink);border:1px solid var(--gold);box-shadow:0 12px 40px rgba(0,0,0,.55)}
+#toast button{border-color:var(--gold);color:var(--gold2)}
+footer p{letter-spacing:.1em}
+#work{padding-top:clamp(22px,3vw,34px)!important}
+</style>
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const KEY = 'kamoku-soroe-v1';
+const FLAG = /^\d{4}$/;
+const nf = n => Number(n).toLocaleString('ja-JP');
+const fmt = t => new Date(t).toLocaleString('ja-JP', {month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit'});
+const uid = () => 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const inArtifact = () => !!(window.claude && window.claude.use);
+
+/* ---------- 名前の正規化と似ている度合い ---------- */
+// 照らし合わせるときだけ使う。書き出す名前は会計大将の登録名そのまま。
+function norm(s) {
+  let t = String(s).normalize('NFKC');                         // 全角英数字・記号→半角、半角カナ→全角、㈱→(株)
+  t = t.replace(/[\u3041-\u3096]/g, c => String.fromCharCode(c.charCodeAt(0) + 0x60)); // ひらがな→カタカナ
+  t = t.replace(/[\s\u200B\uFEFF]+/g, '');                    // 全角・半角スペースを取り除く
+  t = t.replace(/[\u2010-\u2015\u2212\u2500\u30FC\-]/g, '-');  // 長音・ハイフン類
+  t = t.replace(/[\u301C\u223C~]/g, '~').replace(/[\u00B7\u2027]/g, '・');
+  return t.toLowerCase();
+}
+function lcs(a, b) {
+  let prev = new Array(b.length + 1).fill(0);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [0];
+    for (let j = 1; j <= b.length; j++) cur[j] = a[i-1] === b[j-1] ? prev[j-1] + 1 : Math.max(prev[j], cur[j-1]);
+    prev = cur;
+  }
+  return prev[b.length];
+}
+function sim(a, b) {
+  if (!a || !b) return 0;
+  if (a === b) return 1;
+  let d = 2 * lcs(a, b) / (a.length + b.length);
+  if (a.includes(b) || b.includes(a)) d = Math.max(d, .6 + .3 * Math.min(a.length, b.length) / Math.max(a.length, b.length));
+  return Math.min(d, .99);
+}
+function reasons(s, t) {
+  const r = [], all = s + t, w = x => x.replace(/\s/g, '');
+  if (/\s/.test(all)) r.push('スペース');
+  if (w(s).normalize('NFKC') !== w(s) || w(t).normalize('NFKC') !== w(t)) r.push('全角・半角');
+  if (/[\u3041-\u3096]/.test(all)) r.push('ひらがな・カタカナ');
+  if (!r.length) r.push('表記');
+  return r.join('、');
+}
+const showName = s => esc(s).replace(/[ \u3000]/g, c => c === ' ' ? '<i class="ws" title="半角スペース">␣</i>' : '<i class="ws" title="全角スペース">□</i>');
+
+/* ---------- CSV ---------- */
+function parseCSV(text, d = ',') {
+  const rows = []; let row = [], f = '', q = false, inQ = false, i = 0;
+  const n = text.length;
+  while (i < n) {
+    const c = text[i];
+    if (inQ) {
+      if (c === '"') { if (text[i+1] === '"') { f += '"'; i += 2; continue; } inQ = false; i++; continue; }
+      f += c; i++; continue;
+    }
+    if (c === '"' && f === '' && !q) { inQ = true; q = true; i++; continue; }
+    if (c === d) { row.push({v: f, q}); f = ''; q = false; i++; continue; }
+    if (c === '\r' || c === '\n') {
+      row.push({v: f, q}); rows.push(row); row = []; f = ''; q = false;
+      if (c === '\r' && text[i+1] === '\n') i++;
+      i++; continue;
+    }
+    f += c; i++;
+  }
+  if (f !== '' || q || row.length) { row.push({v: f, q}); rows.push(row); }
+  return rows;
+}
+const cell = c => (c.q || /[",\r\n]/.test(c.v)) ? '"' + c.v.replace(/"/g, '""') + '"' : c.v;
+const toCSV = (rows, eol, trail) => rows.map(r => r.map(cell).join(',')).join(eol) + (trail ? eol : '');
+
+/* ---------- 文字コード ---------- */
+function decode(buf) {
+  const u = new Uint8Array(buf);
+  if (u[0] === 0xEF && u[1] === 0xBB && u[2] === 0xBF) return {text: new TextDecoder('utf-8').decode(u.subarray(3)), enc: 'utf-8', bom: true};
+  let ascii = true;
+  for (let i = 0; i < u.length; i++) if (u[i] > 0x7F) { ascii = false; break; }
+  if (!ascii) { try { return {text: new TextDecoder('utf-8', {fatal: true}).decode(u), enc: 'utf-8', bom: false}; } catch (e) {} }
+  return {text: new TextDecoder('shift_jis').decode(u), enc: 'shift_jis', bom: false};
+}
+let SJ = null;
+function sjMap() {
+  if (SJ) return SJ;
+  const m = new Map(), dec = new TextDecoder('shift_jis');
+  for (let b = 0; b < 0x80; b++) m.set(String.fromCharCode(b), [b]);
+  for (let b = 0xA1; b <= 0xDF; b++) m.set(dec.decode(new Uint8Array([b])), [b]);
+  const leads = [];
+  for (let l = 0x81; l <= 0x9F; l++) leads.push(l);
+  for (let l = 0xE0; l <= 0xFC; l++) if (l !== 0xED && l !== 0xEE) leads.push(l);
+  leads.push(0xED, 0xEE); // NEC選定IBM拡張は重複するので最後に回す
+  for (const l of leads) for (let t = 0x40; t <= 0xFC; t++) {
+    if (t === 0x7F) continue;
+    const ch = dec.decode(new Uint8Array([l, t]));
+    if (ch.length === 1 && ch !== '\uFFFD' && !m.has(ch)) m.set(ch, [l, t]);
+  }
+  return SJ = m;
+}
+function encode(text, enc, bom) {
+  if (enc === 'utf-8') {
+    const b = new TextEncoder().encode(text);
+    if (!bom) return {bytes: b, bad: 0};
+    const o = new Uint8Array(b.length + 3); o.set([0xEF, 0xBB, 0xBF]); o.set(b, 3);
+    return {bytes: o, bad: 0};
+  }
+  const m = sjMap(), out = [], lost = new Set(); let bad = 0;
+  for (const ch of text) {
+    const c = ch === '\u2212' ? '\uFF0D' : ch === '\u00A5' ? '\\' : ch === '\u203E' ? '~' : ch;
+    const b = m.get(c);
+    if (b) { out.push(b[0]); if (b.length > 1) out.push(b[1]); } else { out.push(0x3F); bad++; lost.add(ch); }
+  }
+  return {bytes: new Uint8Array(out), bad, lost: [...lost]};
+}
+
+/* ---------- 保存（このブラウザの中） ---------- */
+let canStore = true;
+function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { canStore = false; return null; } }
+function lsSet(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { canStore = false; return false; } }
+// done：登録待ちではなくなった。ok：会計大将に登録した。del：新規登録を取り消した
+const normAdded = v => typeof v === 'number' ? {at: v, done: false} : {at: +(v && v.at) || 0, done: !!(v && v.done), ...(v && v.ok ? {ok: true} : {}), ...(v && v.del ? {del: true} : {})};
+// 新規登録の記録を科目一覧に反映する（2人が別々に新規登録しても、どちらも一覧に残るようにする）
+function settle(c) {
+  for (const [n, v] of Object.entries(c.added)) {
+    const newer = v.at > (c.masterAt || 0);
+    if (!v.done || (v.ok && newer)) { if (!c.master.includes(n)) c.master.push(n); }
+    else if (v.del && newer) c.master = c.master.filter(m => m !== n);
+  }
+}
+function blankClient(name, code) { const now = Date.now(); return {id: uid(), name, code: code || '', nameAt: now, created: now, master: [], codes: {}, masterAt: 0, added: {}, map: {}, hist: []}; }
+const byOrder = (a, b) => (a.code && b.code ? a.code.localeCompare(b.code, 'ja', {numeric: true}) : a.code ? -1 : b.code ? 1 : 0) || a.name.localeCompare(b.name, 'ja');
+function migrate(s) {
+  s = s && s.clients ? s : {clients: {}, current: null};
+  delete s.clients.sample;                       // 試作版のサンプルは引き継がない
+  for (const c of Object.values(s.clients)) {
+    c.code = c.code || ''; c.codes = c.codes || {}; c.hist = Array.isArray(c.hist) ? c.hist : [];
+    c.created = c.created || 1; c.nameAt = c.nameAt || 1; c.masterAt = c.masterAt || 1;
+    c.master = Array.isArray(c.master) ? c.master : []; c.map = c.map || {};
+    const a = {}; for (const [k, v] of Object.entries(c.added || {})) a[k] = normAdded(v); c.added = a;
+  }
+  s.cols = s.cols || {dr: 5, cr: 11}; s.outEnc = s.outEnc || 'same'; s.gone = s.gone || {}; s.dirty = s.dirty || 0; s.v = 2;
+  if (!s.clients[s.current]) s.current = (Object.values(s.clients).sort(byOrder)[0] || {}).id || null;
+  return s;
+}
+let store, seen = lsGet(KEY); // seen：最後に読み書きした保存内容。違っていたら、別のタブが書き換えたということ
+try { store = migrate(JSON.parse(seen || 'null')); } catch (e) { lsSet(KEY + '-broken', seen); store = migrate(null); }
+if (lsSet(KEY + '-t', '1')) { try { localStorage.removeItem(KEY + '-t'); } catch (e) {} }
+let me = lsGet(KEY + '-me') || '';
+function save() {
+  const on = lsGet(KEY); if (on && seen && on !== seen) absorb(on, false);
+  const s = JSON.stringify(store);
+  if (lsSet(KEY, s)) seen = s; else $('storeWarn').classList.remove('hide');
+  planBackup();
+}
+// 同じパソコンの別のタブで変えた内容を取り込む
+function absorb(raw, settings) {
+  seen = raw;
+  let j; try { j = JSON.parse(raw); } catch (e) { return; }
+  if (!j || !j.clients) return;
+  mergeInto({gone: j.gone || {}, clients: Object.values(j.clients)});
+  store.dirty = Math.max(store.dirty || 0, j.dirty || 0);
+  if (j.lastSync) store.lastSync = Math.max(store.lastSync || 0, j.lastSync);
+  if (settings) { if (j.cols) store.cols = j.cols; if (j.outEnc) store.outEnc = j.outEnc; }
+}
+addEventListener('storage', e => {
+  if (e.key !== KEY || !e.newValue || e.newValue === seen) return;
+  applyMasterText(); absorb(e.newValue, true); setMasterText(); render();
+});
+if (!canStore) $('storeWarn').classList.remove('hide');
+const cur = () => store.clients[store.current] || null;
+const touch = () => { store.dirty = (store.dirty || 0) + 1; };
+
+// 操作ごとに「変えたところ」だけを覚えておき、元に戻すときはそこだけを新しい日時で書き戻す。
+// こうすると、同期した後に戻しても次の同期で復活せず、ほかの職員の変更も消さない。
+// local：辞書の読み込みの取り消し。このパソコンの中だけを読み込む前に戻す
+let undo = [];
+function pushUndo(local) { applyMasterText(); undo.push({raw: JSON.stringify(store), local: !!local}); if (undo.length > 40) undo.shift(); $('undoBtn').disabled = false; }
+function sealUndo() {
+  const u = undo[undo.length - 1]; if (!u || !u.raw || u.local) return;
+  const b = JSON.parse(u.raw); u.b = {}; u.a = {}; u.curB = b.current; u.curA = store.current; delete u.raw;
+  for (const id of new Set([...Object.keys(b.clients), ...Object.keys(store.clients)])) {
+    const x = JSON.stringify(b.clients[id]), y = JSON.stringify(store.clients[id]);
+    if (x === y) continue;
+    if (x) u.b[id] = b.clients[id];
+    if (y) u.a[id] = JSON.parse(y);
+  }
+}
+const liveOf = c => JSON.stringify([Object.entries(c.map).filter(([, v]) => !v.del).map(([k, v]) => [k, v.to]).sort(), [...c.master].sort()]);
+function revert(u) {
+  const now = Date.now(), J = JSON.stringify, later = o => Math.max(now, ((o && o.at) || 0) + 1);
+  let kept = false;
+  for (const id of new Set([...Object.keys(u.b), ...Object.keys(u.a)])) {
+    const b = u.b[id], a = u.a[id], c = store.clients[id];
+    if (!a) { // 削除した顧問先を戻す
+      if (!c) { b.nameAt = Math.max(now, (store.gone[b.name] || 0) + 1); delete store.gone[b.name]; store.clients[id] = b; }
+      continue;
+    }
+    if (!c) continue;
+    if (!b) { // 追加した顧問先を消す。その後ほかの職員が使い始めていたら残す
+      if (liveOf(c) === liveOf(a)) { store.gone[c.name] = Math.max(now, c.created, c.nameAt); delete store.clients[id]; } else kept = true;
+      continue;
+    }
+    for (const k of new Set([...Object.keys(b.map), ...Object.keys(a.map)])) {
+      const x = b.map[k], y = a.map[k], z = c.map[k];
+      if (J(x) === J(y)) continue;
+      if (y && z && (z.to !== y.to || !!z.del !== !!y.del)) { kept = true; continue; } // その後ほかの職員が決め直した
+      c.map[k] = x ? {...x, at: later(z)} : {src: y.src, to: null, at: later(z), by: me, del: true};
+    }
+    for (const n of new Set([...Object.keys(b.added), ...Object.keys(a.added)])) {
+      const x = b.added[n], y = a.added[n], z = c.added[n];
+      if (J(x) === J(y)) continue;
+      if (y && z && (z.done !== y.done || !!z.del !== !!y.del)) { kept = true; continue; }
+      c.added[n] = x ? {...x, at: later(z)} : {at: later(z), done: true, del: true};
+    }
+    if (J(b.master) !== J(a.master)) {
+      const had = new Set(b.master), got = new Set(a.master);
+      c.master = J(c.master) === J(a.master) ? [...b.master]
+        : c.master.filter(m => had.has(m) || !got.has(m)).concat(b.master.filter(m => !got.has(m) && !c.master.includes(m)));
+    }
+    if (b.masterAt !== a.masterAt) {
+      c.codes = J(c.codes) === J(a.codes) ? {...b.codes} : {...b.codes, ...c.codes};
+      c.masterAt = Math.max(now, (c.masterAt || 0) + 1);
+    }
+    if ((b.name !== a.name || b.code !== a.code) && c.name === a.name && c.code === a.code) { c.name = b.name; c.code = b.code; c.nameAt = Math.max(now, c.nameAt + 1); }
+    settle(c);
+  }
+  if (u.curB !== u.curA && store.clients[u.curB]) store.current = u.curB;
+  if (!cur()) store.current = (Object.values(store.clients).sort(byOrder)[0] || {}).id || null;
+  return kept;
+}
+function undoLast() {
+  applyMasterText(); sealUndo();
+  const u = undo.pop(); if (!u) return;
+  let kept = false;
+  if (u.local) store = JSON.parse(u.raw); else { kept = revert(u); touch(); }
+  save(); editing.clear(); setMasterText(); render();
+  $('undoBtn').disabled = !undo.length;
+  toast(kept ? '元に戻しました。ほかの職員がその後に変えたところは、そのまま残しています' : 'ひとつ前の状態に戻しました');
+}
+
+let tt = 0;
+function toast(msg, act) {
+  const t = $('toast'), sp = document.createElement('span');
+  // 画面の上に別の画面（辞書など）が開いているときは、その中に出さないと押せない
+  const dl = [...document.querySelectorAll('dialog[open]')].pop() || document.body;
+  if (t.parentNode !== dl) dl.appendChild(t);
+  sp.textContent = msg; t.replaceChildren(sp);
+  if (act) { const b = document.createElement('button'); b.type = 'button'; b.textContent = act.label; b.onclick = () => { t.classList.remove('on'); act.fn(); }; t.appendChild(b); }
+  t.classList.toggle('act', !!act); t.classList.add('on');
+  clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), act ? 8000 : 4200);
+}
+const undoAct = {label: '取り消す', fn: () => undoLast()};
+document.querySelectorAll('dialog').forEach(d => d.addEventListener('close', () => { const t = $('toast'); if (t.parentNode === d) document.body.appendChild(t); }));
+
+/* ---------- 辞書の合流（共有ファイル・読み込み共通） ---------- */
+function exportData() {
+  const clients = Object.values(store.clients).map(c => ({id: c.id, name: c.name, code: c.code, nameAt: c.nameAt, created: c.created, master: c.master, codes: c.codes, masterAt: c.masterAt, added: c.added, map: c.map, hist: c.hist}));
+  return JSON.stringify({app: 'kamoku-soroe', version: 2, exportedAt: new Date().toISOString(), gone: store.gone, clients}, null, 1);
+}
+const validData = j => j && j.app === 'kamoku-soroe' && Array.isArray(j.clients);
+// 削除の記録より後に、その名前で作った・その名前に変えた顧問先は消さない
+const isGone = c => { const t = store.gone[c.name]; return !!t && t >= Math.max(c.created || 1, c.nameAt || 1); };
+function mergeInto(j) {
+  let nc = 0, nm = 0;
+  const gone = store.gone;
+  for (const [n, at] of Object.entries(j.gone || {})) if (!((gone[n] || 0) >= +at)) gone[n] = +at || 0;
+  const coming = new Set(j.clients.filter(x => x && typeof x.name === 'string' && !isGone(x)).map(x => x.id));
+  for (const c of Object.values(store.clients)) if (isGone(c) && !coming.has(c.id)) delete store.clients[c.id];
+  for (const ic of j.clients) {
+    if (!ic || typeof ic.name !== 'string' || !ic.name.trim()) continue;
+    if (isGone(ic)) continue;
+    let c = (ic.id && store.clients[ic.id]) || Object.values(store.clients).find(x => x.name === ic.name);
+    if (!c) {
+      c = blankClient(ic.name, ic.code); c.nameAt = 0;
+      if (ic.id && !store.clients[ic.id]) c.id = ic.id;
+      c.created = ic.created || 1; store.clients[c.id] = c; nc++;
+    }
+    if ((ic.nameAt || 1) > (c.nameAt || 0)) { c.name = ic.name; c.code = ic.code || ''; c.nameAt = ic.nameAt || 1; }
+    if (Array.isArray(ic.master) && (ic.masterAt || 1) > (c.masterAt || 0)) {
+      c.master = ic.master.filter(s => typeof s === 'string' && s);
+      c.codes = ic.codes && typeof ic.codes === 'object' ? {...ic.codes} : {};
+      c.masterAt = ic.masterAt || 1;
+    }
+    for (const [k, v] of Object.entries(ic.added || {})) { const n = normAdded(v), o = c.added[k]; if (!o || n.at > o.at) c.added[k] = n; }
+    settle(c);
+    for (const [k, v] of Object.entries(ic.map || {})) {
+      if (!v) continue;
+      const o = c.map[k], at = +v.at || 0;
+      if (!o || at > (o.at || 0)) {
+        const to = typeof v.to === 'string' ? v.to : null;
+        if (!o || o.to !== to || !!o.del !== !!v.del) nm++;
+        c.map[k] = {src: String(v.src || ''), to, at, by: String(v.by || '')};
+        if (v.del) c.map[k].del = true;
+        if (v.force) c.map[k].force = true;
+      }
+    }
+    const ids = new Set(c.hist.map(h => h.id));
+    for (const h of Array.isArray(ic.hist) ? ic.hist : []) if (h && h.id && !ids.has(h.id)) { c.hist.push(h); ids.add(h.id); }
+    c.hist.sort((a, b) => b.at - a.at); if (c.hist.length > 100) c.hist.length = 100;
+  }
+  for (const c of Object.values(store.clients)) if (isGone(c)) delete store.clients[c.id];
+  if (!cur()) store.current = (Object.values(store.clients).sort(byOrder)[0] || {}).id || null;
+  return {nc, nm};
+}
+
+/* ---------- 共有フォルダのファイルと同期（Edge・Chromeで開いたファイル版） ---------- */
+// Claudeのプレビューなど、別の画面の中に埋め込まれて開かれているか（その中ではファイルを選べない）
+let inFrame = false; try { inFrame = window.self !== window.top; } catch (e) { inFrame = true; }
+const preview = inFrame && !inArtifact();
+const FS = !inArtifact() && !inFrame && 'showOpenFilePicker' in window && 'indexedDB' in window;
+let shared = null, needSync = false, syncing = false;
+function idb() { return new Promise((res, rej) => { const r = indexedDB.open('kamoku-soroe', 1); r.onupgradeneeded = () => r.result.createObjectStore('h'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
+async function idbGet(k) { try { const db = await idb(); return await new Promise(res => { const q = db.transaction('h').objectStore('h').get(k); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); }); } catch (e) { return null; } }
+async function idbSet(k, v) { try { const db = await idb(); await new Promise(res => { const t = db.transaction('h', 'readwrite'); t.objectStore('h').put(v, k); t.oncomplete = res; t.onerror = res; }); } catch (e) {} }
+
+/* ---------- 自動バックアップ（このブラウザの中） ---------- */
+async function idbRun(mode, fn) { // うまくいかなければ null
+  let db = null;
+  try {
+    db = await idb();
+    return await new Promise(res => {
+      const t = db.transaction('h', mode), r = fn(t.objectStore('h'));
+      t.oncomplete = () => res({v: r && r.result}); t.onerror = t.onabort = () => res(null);
+    });
+  } catch (e) { return null; } finally { if (db) db.close(); }
+}
+let bkT = 0, bkOk = true, bkRows = [];
+const dayKey = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return `bk:${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
+function planBackup() { clearTimeout(bkT); bkT = setTimeout(() => putBackup(dayKey(), ''), 1500); }
+async function putBackup(key, why) {
+  const cs = Object.values(store.clients); if (!cs.length) return; // 空の状態で上書きしない
+  const v = {at: Date.now(), why, n: cs.length, m: cs.reduce((s, c) => s + dictEntries(c).length, 0), data: exportData()};
+  bkOk = !!await idbRun('readwrite', s => {
+    s.put(v, key);
+    const q = s.getAllKeys(); // 古いものを消す
+    q.onsuccess = () => {
+      const all = q.result.filter(k => typeof k === 'string').sort().reverse();
+      for (const k of all.filter(k => k.startsWith('bk:')).slice(14).concat(all.filter(k => k.startsWith('ev:')).slice(10))) s.delete(k);
+    };
+  });
+  if ($('bkBox').open || !bkOk) await renderBk(); else $('bkSum').textContent = `最新 ${fmt(v.at)}`;
+}
+const backupBefore = why => putBackup('ev:' + Date.now(), why);
+async function renderBk() {
+  const got = await idbRun('readonly', s => { const q = ['bk:', 'ev:'].map(x => s.getAll(IDBKeyRange.bound(x, x + '\uffff'))); return {get result() { return q.flatMap(r => r.result); }}; });
+  if (!got) bkOk = false;
+  const rows = got ? got.v.filter(r => r && r.data) : [];
+  bkRows = rows.sort((a, b) => b.at - a.at);
+  $('bkSum').textContent = !bkOk ? '使えません' : bkRows.length ? `最新 ${fmt(bkRows[0].at)}` : '';
+  $('bkBody').innerHTML = bkRows.map((r, i) => `<tr><td>${esc(fmt(r.at))}</td><td>${esc(r.why || 'この日の最後の状態')}</td><td class="num">${nf(r.n)}社</td><td class="num">${nf(r.m)}件</td><td><button type="button" data-bk="${i}">戻す</button></td></tr>`).join('');
+  $('bkTbl').classList.toggle('hide', !bkRows.length);
+  $('bkEmpty').textContent = !bkOk ? 'このブラウザでは自動バックアップを保存できません。作業の終わりに「共有」の「辞書を書き出す」でファイルに残してください。' : 'まだバックアップはありません。顧問先を追加すると、自動で残り始めます。';
+  $('bkEmpty').classList.toggle('hide', bkOk && !!bkRows.length);
+  renderGuide();
+}
+function askRestore(j, r) {
+  return new Promise(res => {
+    const d = $('rdlg'), cs = [...j.clients].sort(byOrder);
+    $('rMsg').textContent = `${fmt(r.at)}（${r.why || 'この日の最後の状態'}）`;
+    $('rWho').innerHTML = `<option value="">すべての顧問先（${nf(cs.length)}社）</option>` + cs.map(c => `<option value="${esc(c.id)}">${esc((c.code ? c.code + ' ' : '') + c.name)}（辞書 ${nf(dictEntries(c).length)}件）${sameClient(c) ? '' : '※今はありません'}</option>`).join('');
+    $('rWho').value = cs.some(c => c.id === store.current) ? store.current : '';
+    $('rForm').onsubmit = ev => { ev.preventDefault(); d.close(); res($('rWho').value); };
+    $('rNo').onclick = () => { d.close(); res(null); };
+    d.oncancel = () => res(null);
+    d.showModal();
+  });
+}
+const sameClient = b => store.clients[b.id] || Object.values(store.clients).find(x => x.name === b.name);
+function restoreFrom(j, id) {
+  pushUndo();
+  const u = {b: {}, a: {}}; let last = null, n = 0;
+  for (const b of j.clients) {
+    if (id && b.id !== id) continue;
+    const t = sameClient(b);
+    if (t) {
+      if (Object.values(store.clients).some(x => x !== t && x.name === b.name)) { b.name = t.name; b.code = t.code; }
+      u.b[t.id] = b; u.a[t.id] = JSON.parse(JSON.stringify(t)); last = t.id;
+    } else { u.b[b.id] = b; last = b.id; }
+    n++;
+  }
+  revert(u);
+  if (id && last) store.current = last;
+  editing.clear(); decided.clear(); setMasterText();
+  commit(id && cur() ? `「${cur().name}」をバックアップの内容に戻しました` : `${n}社をバックアップの内容に戻しました`, true, undoAct);
+}
+$('bkBox').addEventListener('toggle', () => { if ($('bkBox').open) renderBk(); });
+$('bkBody').addEventListener('click', async ev => {
+  const b = ev.target.closest('button[data-bk]'), r = b && bkRows[+b.dataset.bk]; if (!r) return;
+  let j; try { j = JSON.parse(r.data); } catch (e) { j = null; }
+  if (!validData(j)) { toast('このバックアップは読み込めませんでした'); return; }
+  const id = await askRestore(j, r); if (id === null) return;
+  applyMasterText(); backupBefore('バックアップから戻す前');
+  restoreFrom(j, id);
+});
+
+async function perm(h, ask) {
+  const o = {mode: 'readwrite'};
+  try { if ((await h.queryPermission(o)) === 'granted') return true; if (!ask) return false; return (await h.requestPermission(o)) === 'granted'; } catch (e) { return false; }
+}
+async function syncNow(ask) {
+  if (!shared || syncing) return false;
+  syncing = true; renderSync();
+  try {
+    if (!await perm(shared, ask)) { if (ask) toast('共有ファイルへのアクセスが許可されませんでした'); return false; }
+    const text = await (await shared.getFile()).text();
+    let r = {nc: 0, nm: 0};
+    if (text.trim()) {
+      let j; try { j = JSON.parse(text); } catch (e) { j = null; }
+      if (!validData(j)) { toast('共有ファイルの中身がこのツールの辞書ではありません。ファイルを確認してください'); return false; }
+      applyMasterText(); r = mergeInto(j);
+    }
+    const sent = store.dirty || 0, w = await shared.createWritable(); await w.write(exportData()); await w.close();
+    store.dirty = Math.max(0, (store.dirty || 0) - sent); store.lastSync = Date.now(); needSync = false;
+    save(); setMasterText(); render();
+    toast('共有ファイルと同期しました' + (r.nm || r.nc ? `（更新された対応 ${r.nm}件・新しい顧問先 ${r.nc}件）` : ''));
+    return true;
+  } catch (e) {
+    toast('共有ファイルと同期できませんでした。共有フォルダにつながっているか確認してください');
+    return false;
+  } finally { syncing = false; renderSync(); }
+}
+async function chooseShared(create) {
+  try {
+    const types = [{description: '辞書ファイル', accept: {'application/json': ['.json']}}];
+    const h = create ? await window.showSaveFilePicker({types, suggestedName: '科目名そろえ_辞書.json'}) : (await window.showOpenFilePicker({types}))[0];
+    shared = h; await idbSet('shared', h); await syncNow(true);
+  } catch (e) {
+    const n = e && e.name;
+    if (n === 'AbortError') return;
+    toast(n === 'SecurityError' ? 'この画面ではファイルを選べません。ツールのファイルをパソコンに保存して、EdgeかChromeで直接開いてください'
+      : n === 'NotAllowedError' ? 'ファイルへのアクセスが許可されませんでした。もう一度押して「許可」を選んでください'
+      : `共有ファイルを設定できませんでした（${n || '原因不明'}）。代わりに下の「共有」の「辞書を書き出す・読み込む」で受け渡せます`);
+  }
+}
+
+/* ---------- 読み込んだファイルと照らし合わせ ---------- */
+let mt = 0, mFor = null; // 書きかけの勘定科目一覧（確定待ちの顧問先）
+let file = null, A = null, filter = 'pend', q = '', mLast = null, lastDone = null;
+const decided = new Set(); // このファイルで決めた科目（要確認の一覧にその場で残し、すぐ直せるようにする）
+const editing = new Set();
+function analyze() {
+  const c = cur(); if (!file || !c || !c.master.length) return null;
+  const di = store.cols.dr - 1, ci = store.cols.cr - 1, da = di + 4, ca = ci + 4;
+  const amt = f => { const n = Number(String(f ? f.v : '').replace(/[,\s]/g, '')); return Number.isFinite(n) ? n : 0; };
+  const names = new Map(); let data = 0, short = 0, drSum = 0, crSum = 0;
+  for (const r of file.rows) {
+    if (!r[0] || !FLAG.test(r[0].v.trim())) continue;
+    data++;
+    if (r.length <= Math.max(di, ci)) short++;
+    drSum += amt(r[da]); crSum += amt(r[ca]);
+    for (const k of [di, ci]) {
+      const f = r[k]; if (!f || f.v.trim() === '') continue;
+      let e = names.get(f.v); if (!e) names.set(f.v, e = {name: f.v, count: 0, dr: 0, cr: 0});
+      e.count++; if (k === di) e.dr += amt(r[da]); else e.cr += amt(r[ca]);
+    }
+  }
+  const mset = new Set(c.master), idx = new Map(), mnorm = c.master.map(m => [m, norm(m)]);
+  for (const [m, k] of mnorm) { if (!idx.has(k)) idx.set(k, []); idx.get(k).push(m); }
+  const wait = n => !!(c.added[n] && !c.added[n].done);
+  const oi = new Map(); // ほかの顧問先の辞書：弥生の名前 → 会計大将の科目 → 社数
+  for (const oc of Object.values(store.clients)) {
+    if (oc.id === c.id) continue;
+    for (const [k, v] of Object.entries(oc.map)) {
+      if (v.del || !v.to || !mset.has(v.to)) continue;
+      if (!oi.has(k)) oi.set(k, new Map());
+      const m = oi.get(k); m.set(v.to, (m.get(v.to) || 0) + 1);
+    }
+  }
+  const list = [...names.values()];
+  for (const e of list) {
+    const s = e.name, k = norm(s), d = c.map[k];
+    e.key = k; e.cands = []; e.note = ''; e.bulk = null;
+    // 会計大将に同じ名前があっても、あえて別の科目に決めたもの（force）は辞書を優先する
+    if (mset.has(s) && !(d && !d.del && d.force && d.src === s && d.to !== s && mset.has(d.to))) { e.st = wait(s) ? 'new' : 'exact'; e.to = s; continue; }
+    if (d && !d.del && d.to && mset.has(d.to)) { e.st = wait(d.to) ? 'new' : 'dict'; e.to = d.to; e.by = d.by; continue; }
+    const hit = idx.get(k);
+    if (hit && hit.length === 1) { e.st = wait(hit[0]) ? 'new' : 'auto'; e.to = hit[0]; continue; }
+    e.st = 'pend'; e.to = null;
+    if (hit && hit.length > 1) {
+      e.cands = hit.map(m => ({m, why: '表記の違いだけで同じ名前'}));
+      e.note = '表記の違いだけで同じになる科目が会計大将に複数あります。どれか選んでください。';
+    } else {
+      const o = oi.has(k) ? [...oi.get(k)].sort((a, b) => b[1] - a[1]) : [];
+      if (o.length === 1) e.bulk = o[0][0];
+      const sims = mnorm.filter(([m]) => !o.some(x => x[0] === m)).map(([m, n]) => [m, sim(k, n)]).filter(x => x[1] >= .34).sort((a, b) => b[1] - a[1]).slice(0, 3);
+      e.cands = o.map(([m, n]) => ({m, why: `他の顧問先で使用（${n}社）`, o: true}))
+        .concat(sims.map(([m, v]) => ({m, why: `似ている度 ${Math.round(v * 100)}%`}))).slice(0, 4);
+    }
+    if (d && !d.del && d.to && !mset.has(d.to)) e.note = '辞書の行き先「' + d.to + '」が勘定科目一覧にありません。';
+  }
+  const order = {pend: 0, new: 1, auto: 2, dict: 3, exact: 4};
+  list.sort((a, b) => order[a.st] - order[b.st] || b.count - a.count);
+  const cnt = {exact: 0, auto: 0, dict: 0, pend: 0, new: 0};
+  let changes = 0, bulkN = 0;
+  for (const e of list) { cnt[e.st]++; if (e.to && e.to !== e.name) changes += e.count; if (e.st === 'pend' && e.bulk) bulkN++; }
+  return {list, cnt, data, short, changes, drSum, crSum, bulkN};
+}
+
+/* ---------- 表示 ---------- */
+function render() {
+  // 開いているCSVは、開いたときの顧問先だけのもの。顧問先が変わったら必ず閉じる
+  if (file && file.client !== store.current) { file = null; lastDone = null; editing.clear(); decided.clear(); }
+  A = analyze();
+  renderSync(); renderClients(); renderGuide(); renderCards(); renderFigs(); renderTable(); renderOut(); renderMasterInfo(); renderDict(); renderHist(); renderOpts();
+}
+function renderSync() {
+  const bar = $('syncBar'), n = store.dirty || 0;
+  let html = '';
+  if (preview) html = '<span><b>プレビューの画面で開いています。</b>この画面では、書き出したファイルの保存や、共有フォルダとの同期ができないことがあります。ツールのファイルをパソコンに保存して、ダブルクリックでEdgeかChromeで直接開いてください。</span>';
+  else if (FS) {
+    if (!shared) html = '<span>辞書を事務所の共有フォルダのファイルと同期できます。6人で同じ辞書を使うときは、最初に共有ファイルを選んでください。</span><span class="btns"><button type="button" data-s="open">共有ファイルを選ぶ</button><button type="button" data-s="create">新しく作る</button></span>';
+    else html = `<span>共有ファイル「${esc(shared.name)}」${store.lastSync ? '・最終同期 ' + esc(fmt(store.lastSync)) : ''}${n ? `・<b>未同期の変更 ${nf(n)}件</b>` : ''}${needSync ? '・<b>作業の前に同期してください</b>' : ''}</span><span class="btns"><button type="button" data-s="sync" class="${n || needSync ? 'pri' : ''}"${syncing ? ' disabled' : ''}>${syncing ? '同期中…' : '今すぐ同期'}</button></span>`;
+  } else if (n) html = `<span><b>辞書に、まだ書き出していない変更が${nf(n)}件あります。</b>ほかの職員と共有するには辞書を書き出してください。</span><span class="btns"><button type="button" data-s="export">辞書を書き出す</button></span>`;
+  bar.innerHTML = html; bar.classList.toggle('hide', !html);
+  $('fsBox').classList.toggle('hide', !FS);
+  if (FS) {
+    $('fsState').textContent = shared ? `共有ファイル：${shared.name}${store.lastSync ? '（最終同期 ' + fmt(store.lastSync) + '）' : ''}` : 'まだ共有ファイルを選んでいません。';
+    $('fsSync').disabled = !shared || syncing;
+  }
+}
+/* はじめての案内：最初の1回を書き出すまで、次に押すボタンを1つだけ示す */
+let guidePref = lsGet(KEY + '-guide') || '', guideDone = false;
+function setGuide(v) { guidePref = v; guideDone = false; lsSet(KEY + '-guide', v); renderGuide(); }
+function renderGuide() {
+  const g = $('guide'), c = cur(), used = Object.values(store.clients).some(x => x.hist.length);
+  const show = guidePref === 'on' || (guidePref !== 'off' && (!used || guideDone));
+  g.classList.toggle('hide', !show); if (!show) { g.innerHTML = ''; return; }
+  const at = !c ? 0 : !c.master.length ? 1 : lastDone ? 5 : !A || !A.data ? 2 : A.cnt.pend ? 3 : 4;
+  const S = [
+    ['顧問先を追加', '顧問先の名前を入れます。' + (FS && !shared ? '事務所の共有ファイルがすでにあるときは、「共有ファイルを選ぶ」だけで、ほかの職員と同じ内容になります。' : ''), 'add', '顧問先を追加'],
+    ['科目一覧を読み込む', '会計大将の「科目情報」→「勘定科目」→「印刷」で「実在科目登録リスト(詳細)」を選び、CSVで書き出したファイルを読み込みます。顧問先ごとに最初の1回だけです。', 'master', '科目一覧のCSVを読み込む'],
+    ['弥生のCSVを開く', '弥生会計の「仕訳日記帳」→「エクスポート」で、書式を「弥生インポート形式」にして書き出したファイルを開きます。', 'file', '弥生のCSVを開く'],
+    ['要確認の科目を決める', A ? `名前が一致しない科目が、あと${nf(A.cnt.pend)}件あります。候補から選ぶと、次からは自動で変換されます。` : '', 'pend', '要確認の科目を見る'],
+    ['書き出す', 'すべての科目がそろいました。書き出す前に、書き換わる科目の件数と金額を確かめられます。', 'out', '書き出しへ進む'],
+  ];
+  const x = S[at];
+  g.innerHTML = `<ol>${S.map((s, i) => `<li class="${i < at ? 'done' : i === at ? 'now' : ''}"${i === at ? ' aria-current="step"' : ''}>${i < at ? '✓' : i + 1 + '.'} ${s[0]}</li>`).join('')}</ol>` +
+    (x ? `<div><p class="gt">次は「${x[0]}」です</p><p>${x[1]}</p></div>` : '<div><p class="gt">書き出しまで終わりました</p><p>次からは、顧問先を選んで弥生のCSVを開くだけです。この案内は「使い方」からいつでも出せます。</p></div>') +
+    `<div class="btns">${x ? `<button type="button" class="pri" data-g="${x[2]}">${x[3]}</button>` : ''}${at === 0 && FS && !shared ? '<button type="button" data-g="share">共有ファイルを選ぶ</button>' : ''}${at === 0 && bkRows.length ? '<button type="button" data-g="bk">バックアップから戻す</button>' : ''}<button type="button" class="link" data-g="off">案内を閉じる</button></div>`;
+}
+$('guide').addEventListener('click', ev => {
+  const b = ev.target.closest('button[data-g]'); if (!b) return;
+  const g = b.dataset.g;
+  if (g === 'add') $('addClient').click(); else if (g === 'master') $('mcsvBtn').click(); else if (g === 'file') $('openBtn').click();
+  else if (g === 'pend') { filter = 'pend'; renderTable(); $('tbl').scrollIntoView({block: 'start'}); }
+  else if (g === 'out') $('out').scrollIntoView({block: 'start'});
+  else if (g === 'share') chooseShared(false);
+  else if (g === 'bk') { $('bkBox').open = true; $('bkBox').scrollIntoView({block: 'start'}); }
+  else setGuide('off');
+});
+$('guideShow').addEventListener('click', () => { setGuide('on'); $('guide').scrollIntoView({block: 'center'}); });
+function renderClients() {
+  const sel = $('client'), nq = norm($('cq').value);
+  const all = Object.values(store.clients).sort(byOrder);
+  let cs = nq ? all.filter(c => norm(c.name).includes(nq) || norm(c.code).includes(nq)) : all;
+  if (cur() && !cs.includes(cur())) cs = [cur()].concat(cs);
+  sel.innerHTML = all.length ? cs.map(c => `<option value="${esc(c.id)}">${esc((c.code ? c.code + ' ' : '') + c.name)}</option>`).join('') : '<option value="">まず顧問先を追加してください</option>';
+  sel.value = store.current || '';
+  $('renClient').disabled = $('delClient').disabled = !cur();
+  $('addClient').classList.toggle('pri', !all.length);
+}
+function renderCards() {
+  const c = cur(), ready = !!(c && c.master.length);
+  const nw = c ? Object.entries(c.added).filter(([, v]) => !v.done).length : 0;
+  $('mState').innerHTML = !c ? '先に顧問先を追加してください' : c.master.length ? `<b>${nf(c.master.length)}</b>科目を読み込み済み${c.masterAt > 1 ? '<span class="sub small">（' + esc(new Date(c.masterAt).toLocaleDateString('ja-JP')) + '）</span>' : ''}` : 'まだ読み込まれていません';
+  $('mCard').classList.toggle('need', !c || !c.master.length);
+  $('mcsvBtn').disabled = $('mShow').disabled = !c;
+  $('mRecol').classList.toggle('hide', !(mLast && c && mLast.client === c.id && c.master.length));
+  $('mcsvBtn').classList.toggle('pri', !!c && !c.master.length);
+  $('openBtn').disabled = !ready;
+  $('closeBtn').classList.toggle('hide', !file);
+  const enc = file && (file.enc === 'utf-8' ? 'UTF-8' : 'Shift_JIS');
+  if (!file) {
+    $('fileName').textContent = !c ? '顧問先を追加すると始められます' : ready ? 'ここにドラッグ＆ドロップ、または「弥生のCSVを開く」' : '先に、1の勘定科目一覧を読み込んでください';
+    $('fileSub').textContent = ready ? '弥生会計の「仕訳日記帳」→「エクスポート」で「弥生インポート形式」を選んで書き出したファイル' : c ? '会計大将の名前が分からないと、そろえる先が決まらないためです。' : '';
+  } else {
+    $('fileName').textContent = file.name;
+    $('fileSub').textContent = (A ? nf(A.data) + '行の仕訳・' : '') + enc + (c ? `・「${c.name}」の科目一覧で照らし合わせています` : '');
+  }
+  let msg = '';
+  if (file && c && !c.master.length) msg = '先に、1の勘定科目一覧を読み込んでください。読み込むと照らし合わせが始まります。';
+  else if (A && A.data === 0) msg = '弥生インポート形式の仕訳が見つかりませんでした。1列目が識別フラグ（2000など）の形式で書き出したか確認してください。';
+  else if (A && A.short) msg = `列の数が足りない行が${nf(A.short)}行あります。詳細設定の列番号を確認してください。`;
+  else if (A && A.list.length >= 6 && A.cnt.pend / A.list.length > .5) msg = '半分以上の科目が一致しません。選んでいる顧問先と、会計大将の科目一覧が合っているか確認してください。';
+  else if (nw) msg = `会計大将への登録待ちの科目が${nw}件あります。登録したら「登録済みにする」を押してください。`;
+  $('warn').textContent = msg; $('warn').classList.toggle('hide', !msg);
+}
+function renderFigs() {
+  const key = $('key');
+  if (!A) {
+    key.className = 'key none';
+    key.innerHTML = '<b>—</b><span>要確認の科目</span><small>弥生のCSVを開くと、確認が必要な科目の数がここに出ます。</small>';
+  } else if (A.cnt.pend) {
+    key.className = 'key';
+    key.innerHTML = `<b>${nf(A.cnt.pend)}</b><span>要確認の科目</span><small>${A.bulkN ? `うち${nf(A.bulkN)}件は、他の顧問先と同じ対応でまとめて決められます。` : '候補から選ぶか、新規登録を選んでください。'}</small>`;
+  } else {
+    key.className = 'key ok';
+    key.innerHTML = '<b>0</b><span>要確認の科目</span><small>すべての科目がそろいました。</small><button type="button" class="pri" id="toOut" style="justify-self:start;margin-top:6px">書き出しへ進む</button>';
+  }
+  const v = k => A ? nf(k === 'data' ? A.data : k === 'names' ? A.list.length : A.cnt[k]) : '—';
+  $('frow').innerHTML = [['data', '仕訳の行数'], ['names', '科目の種類'], ['exact', 'そのまま一致'], ['auto', '自動でそろえた'], ['dict', '辞書で変換'], ['new', '新規登録']]
+    .map(([k, l]) => `<div><b>${v(k)}</b><span>${l}</span>${k === 'dict' && cur() ? '<button type="button" class="link" data-open-dict style="display:block;padding:0;min-height:32px">辞書を見る</button>' : ''}</div>`).join('');
+}
+const ST = {exact: ['一致', ''], auto: ['自動でそろえた', 'auto'], dict: ['辞書で変換', 'dict'], pend: ['要確認', 'pend'], new: ['新規登録', 'new']};
+// 選び直し用の候補：似ている科目（今の行き先は除く）
+function alts(e) {
+  const c = cur(); if (!c) return [];
+  return c.master.filter(m => m !== e.to).map(m => [m, sim(e.key, norm(m))]).filter(x => x[1] >= .34).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([m, v]) => ({m, why: `似ている度 ${Math.round(v * 100)}%`}));
+}
+const cdOf = m => { const c = cur(), x = c && c.codes[m]; return x ? `<span class="cd">${esc(x)}</span>` : ''; };
+function picker(e, i, editMode) {
+  const cb = e.cands.length
+    ? e.cands.map((x, j) => `<button type="button" class="cand${x.o ? ' oth' : ''}" data-act="pick" data-i="${i}" data-j="${j}">${cdOf(x.m)}${esc(x.m)}<span class="pct">${esc(x.why)}</span></button>`).join('')
+    : (editMode ? '' : '<span class="sub small">似ている科目は見つかりませんでした。</span>');
+  return `${e.note ? `<p class="note">${esc(e.note)}</p>` : ''}${cb ? `<div class="cands">${cb}</div>` : ''}
+    <div class="more"><input type="text" list="mlist" data-act="typed" data-i="${i}" placeholder="科目名かコードで探す" aria-label="${esc(e.name)}の対応先を入力" autocomplete="off">
+    <button type="button" data-act="choose" data-i="${i}">決定</button>
+    <button type="button" data-act="new" data-i="${i}">新規登録する</button>${editMode ? `<button type="button" data-act="cancel" data-i="${i}">やめる</button>` : ''}</div>`;
+}
+function renderTable() {
+  document.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.f === filter)));
+  const c = cur(), tb = $('tbody'), em = $('emptyRow');
+  $('mlist').innerHTML = c ? c.master.map(m => `<option value="${esc(m)}"${c.codes[m] ? ` label="${esc(c.codes[m])}"` : ''}></option>`).join('') : '';
+  $('bulkBtn').classList.toggle('hide', !(A && A.bulkN));
+  if (A && A.bulkN) $('bulkBtn').textContent = `他の顧問先と同じにする（${A.bulkN}件）`;
+  if (!A) { tb.innerHTML = ''; em.textContent = !c ? '顧問先を追加すると始められます。' : !c.master.length ? '会計大将の勘定科目一覧を読み込むと、照らし合わせが始まります。' : '弥生のCSVを開くと、科目ごとの照らし合わせ結果がここに並びます。'; em.classList.remove('hide'); return; }
+  const nq = norm(q);
+  const view = A.list.map((e, i) => [e, i]).filter(([e]) =>
+    (filter === 'all' || (filter === 'pend' ? e.st === 'pend' || editing.has(e.name) || decided.has(e.name) : e.st !== 'exact' && (e.st !== 'pend' || editing.has(e.name)))) &&
+    (!nq || norm(e.name).includes(nq) || (e.to && norm(e.to).includes(nq))));
+  // 要確認の表示では、決めても行の場所を動かさない
+  if (filter === 'pend' && file && file.order) view.sort((a, b) => (file.order.get(a[0].name) ?? 1e9) - (file.order.get(b[0].name) ?? 1e9));
+  tb.innerHTML = view.map(([e, i]) => {
+    let right;
+    if (e.st === 'pend') right = picker(e, i, false);
+    else if (editing.has(e.name)) right = `<div class="to" style="margin-bottom:8px"><span class="sub small">今は「${esc(e.to)}」。選び直してください</span></div>` + picker({...e, cands: alts(e), note: ''}, i, true);
+    else {
+      const why = e.st === 'auto' ? `<span class="sub small">${reasons(e.name, e.to)}の違いをそろえました</span>`
+        : e.st === 'dict' ? `<span class="sub small">辞書で変換${e.by ? '（' + esc(e.by) + '）' : ''}</span>`
+        : e.st === 'new' ? '<span class="sub small">会計大将への登録が必要です</span>' : '';
+      const acts = e.st === 'exact' ? `<button type="button" class="link" data-act="edit" data-i="${i}">変える</button>` : `<button type="button" class="link" data-act="edit" data-i="${i}">変える</button>${e.st !== 'auto' ? `<button type="button" class="link" data-act="undo" data-i="${i}">取り消す</button>` : ''}`;
+      right = `<div class="to"><b>${e.st === 'exact' ? '<span class="sub">（変更なし）</span>' : cdOf(e.to) + esc(e.to)}</b>${why}${acts}</div>`;
+    }
+    return `<tr${decided.has(e.name) && e.st !== 'pend' ? ' class="just"' : ''}><td class="nm">${showName(e.name)}${decided.has(e.name) && e.st !== 'pend' ? '<span class="sub small" style="display:block;font-weight:400">今回決めた科目</span>' : ''}</td><td class="num">${nf(e.count)}</td><td><span class="bd ${ST[e.st][1]}">${ST[e.st][0]}</span></td><td>${right}</td></tr>`;
+  }).join('');
+  let msg = '';
+  if (!view.length) msg = q ? '絞り込みに当てはまる科目はありません。' : filter === 'pend' ? '要確認の科目はありません。「書き換わるもの」で、書き換わる内容を確認できます。' : filter === 'chg' ? '書き換わる科目はありません。' : '科目が見つかりませんでした。';
+  em.textContent = msg; em.classList.toggle('hide', !msg);
+}
+function newNames() { return A ? [...new Set(A.list.filter(e => e.st === 'new').map(e => e.to))] : []; }
+function outEnc() { return store.outEnc === 'same' ? (file ? file.enc : 'shift_jis') : store.outEnc; }
+function renderOut() {
+  const s = $('outSum'), b = $('exportBtn'), bl = $('balance');
+  if (!A) { s.textContent = '弥生のCSVを開くと書き出せます。'; s.className = 'sub'; b.disabled = true; }
+  else if (A.cnt.pend) { s.innerHTML = `要確認があと<b>${nf(A.cnt.pend)}</b>件あります。すべて決めると書き出せます。`; s.className = ''; b.disabled = true; }
+  else if (!A.data) { s.textContent = '書き出せる仕訳がありません。'; s.className = 'sub'; b.disabled = true; }
+  else { s.innerHTML = `勘定科目名を<b>${nf(A.changes)}</b>か所書き換えます。文字コードは${outEnc() === 'utf-8' ? 'UTF-8' : 'Shift_JIS'}です。`; s.className = ''; b.disabled = false; }
+  if (A && A.data) {
+    const ok = Math.round(A.drSum) === Math.round(A.crSum);
+    bl.innerHTML = `借方合計 <b>${nf(A.drSum)}</b>円・貸方合計 <b>${nf(A.crSum)}</b>円　${ok ? '一致しています' : '<b>一致していません。弥生のデータを確認してください。</b>'}`;
+    bl.classList.remove('hide');
+  } else bl.classList.add('hide');
+  const showDone = !!(lastDone && file && lastDone.file === file.name && lastDone.client === store.current);
+  $('doneBox').classList.toggle('hide', !showDone);
+  if (showDone) $('doneMsg').textContent = `${lastDone.name}（${fmt(lastDone.at)}）` + (lastDone.lost ? `　※「?」に変わった文字：${lastDone.lost}` : '');
+  const nn = newNames();
+  $('newbox').classList.toggle('hide', !nn.length);
+  $('newList').innerHTML = nn.map(n => `<li>${showName(n)}</li>`).join('');
+}
+function setMasterText() { const c = cur(); $('master').value = c ? c.master.join('\n') : ''; $('master').disabled = !c; }
+function renderMasterInfo() {
+  const c = cur();
+  $('mcount').textContent = c ? `${nf(c.master.length)}科目` : '';
+  const ad = c ? Object.entries(c.added).filter(([, v]) => !v.done).map(([k]) => k) : [];
+  $('addedNote').textContent = ad.length ? `このツールで追加した、会計大将への登録待ちの科目：${ad.join('、')}` : '';
+  const g = new Map();
+  if (c) for (const m of c.master) { const k = norm(m); g.set(k, (g.get(k) || []).concat(m)); }
+  const dups = [...g.values()].filter(x => x.length > 1);
+  $('dupNote').textContent = dups.length ? '表記の違いだけで同じになる科目があります（自動ではそろえず、毎回選ぶことになります）：' + dups.map(x => x.join(' ／ ')).join('、') : '';
+  $('dupNote').classList.toggle('hide', !dups.length);
+}
+let dview = [], dEdit = null, dq = '', dsort = 'new';
+const dSel = new Set();
+const idleOf = (v, mset) => mset.has(v.to) && mset.has(v.src) && v.to !== v.src && !v.force ? '<span class="ng">会計大将に同じ名前の科目があるため、今は使われません。使うときは「変える」→「決定」を押してください</span>' : '';
+function dictEntries(c) { return c ? Object.entries(c.map).filter(([, v]) => !v.del && v.to) : []; }
+function renderDict() {
+  const c = cur(), all = dictEntries(c);
+  $('dictBtn').textContent = c ? `辞書を見る・直す（${nf(all.length)}件）` : '辞書を見る・直す';
+  $('dictBtn').disabled = $('dictBtn2').disabled = !c;
+  $('dcount').textContent = c ? `この顧問先の辞書 ${nf(all.length)}件` : '';
+  $('dTitle').textContent = c ? `「${c.name}」の辞書（${nf(all.length)}件）` : '辞書';
+  if (!c) { $('dbody').innerHTML = ''; return; }
+  const mset = new Set(c.master), nq = norm(dq), cq2 = dq.trim();
+  const keyOf = ([k, v]) => v.src || k;
+  dview = all.filter(([k, v]) => !nq || norm(keyOf([k, v])).includes(nq) || norm(v.to).includes(nq) || (cq2 && (c.codes[v.to] || '') === cq2))
+    .sort(dsort === 'name' ? (a, b) => keyOf(a).localeCompare(keyOf(b), 'ja') : dsort === 'to' ? (a, b) => a[1].to.localeCompare(b[1].to, 'ja') || keyOf(a).localeCompare(keyOf(b), 'ja') : (a, b) => (b[1].at || 0) - (a[1].at || 0));
+  for (const k of [...dSel]) if (!all.some(([kk]) => kk === k)) dSel.delete(k);
+  $('dbody').innerHTML = dview.map(([k, v], i) => {
+    const ed = dEdit === k;
+    const to = ed
+      ? `<div class="ed"><input type="text" list="mlist" id="dEditIn" value="${esc(v.to)}" aria-label="${esc(keyOf([k, v]))}の新しい行き先" autocomplete="off"><button type="button" class="pri" data-d="save" data-i="${i}">決定</button><button type="button" data-d="cancel">やめる</button></div>`
+      : `<b>${cdOf(v.to)}${esc(v.to)}</b>${mset.has(v.to) ? '' : '<span class="ng">会計大将の科目一覧にないため、今は使われません</span>'}${idleOf(v, mset)}`;
+    const who = esc([v.by, v.at > 1 ? new Date(v.at).toLocaleDateString('ja-JP') : ''].filter(Boolean).join('・'));
+    const ops = ed ? '' : `<span class="btns" style="gap:6px;flex-wrap:nowrap"><button type="button" data-d="edit" data-i="${i}">変える</button><button type="button" data-d="del" data-i="${i}">削除</button></span>`;
+    return `<tr><td><input type="checkbox" data-d="sel" data-i="${i}"${dSel.has(k) ? ' checked' : ''} aria-label="${esc(keyOf([k, v]))}を選ぶ"></td><td class="nm">${showName(keyOf([k, v]))}</td><td>${to}</td><td class="small sub">${who}</td><td>${ops}</td></tr>`;
+  }).join('');
+  $('dictTbl').classList.toggle('hide', !dview.length);
+  $('dEmpty').textContent = !all.length ? 'この顧問先の辞書はまだ空です。要確認の科目を決めると、ここに増えていきます。' : '探している科目は見つかりませんでした。';
+  $('dEmpty').classList.toggle('hide', !!dview.length);
+  $('dDelSel').disabled = !dSel.size;
+  $('dDelSel').textContent = dSel.size ? `選んだ${dSel.size}件を削除` : '選んだものを削除';
+  $('dDelAll').disabled = !all.length;
+  $('dAll').checked = !!dview.length && dview.every(([k]) => dSel.has(k));
+  if (ed0()) { const inp = $('dEditIn'); if (inp && document.activeElement !== inp) { inp.focus(); inp.select(); } }
+}
+const ed0 = () => dEdit !== null && $('ddlg').open;
+function renderHist() {
+  const c = cur(), h = c ? c.hist.slice(0, 30) : [];
+  $('hcount').textContent = c && c.hist.length ? `最新 ${esc(fmt(c.hist[0].at))}` : '';
+  $('hbody').innerHTML = h.map(x => `<tr><td>${esc(fmt(x.at))}</td><td>${esc(x.by || '')}</td><td>${esc(x.file || '')}</td><td class="num">${nf(x.rows || 0)}</td><td class="num">${nf(x.changes || 0)}か所</td></tr>`).join('');
+  $('histTbl').classList.toggle('hide', !h.length);
+  $('hEmpty').classList.toggle('hide', !!h.length);
+}
+function renderOpts() {
+  $('colDr').value = store.cols.dr; $('colCr').value = store.cols.cr; $('outEnc').value = store.outEnc;
+  $('colDrL').textContent = `Excelでは${colL(store.cols.dr - 1)}列`; $('colCrL').textContent = `Excelでは${colL(store.cols.cr - 1)}列`;
+}
+
+/* ---------- 操作 ---------- */
+function commit(msg, isShared, act) {
+  const before = A ? A.cnt.pend : 0;
+  if (isShared !== false) { sealUndo(); touch(); }
+  save(); render();
+  if (before && A && !A.cnt.pend) msg = 'すべての科目がそろいました。下の「CSVを書き出す」で書き出せます';
+  if (msg) toast(msg, act);
+}
+function setMap(e, to) {
+  pushUndo();
+  const c = cur(), now = Date.now();
+  // 「新規登録」にしていた科目を別の科目に直したときは、その新規登録を取り消す
+  if (e.st === 'new' && e.to !== to && c.added[e.to] && !c.added[e.to].done) {
+    c.added[e.to] = {at: now, done: true, del: true}; c.master = c.master.filter(m => m !== e.to); setMasterText();
+  }
+  c.map[e.key] = {src: e.name, to, at: now, by: me, ...(to !== e.name && c.master.includes(e.name) ? {force: true} : {})};
+  editing.delete(e.name); decided.add(e.name);
+  commit(`「${e.name}」→「${to}」にしました`, true, undoAct);
+}
+function resolveTyped(v) {
+  const c = cur(), t = v.trim(); if (!t || !c) return null;
+  if (c.master.includes(t)) return t;
+  const byCode = Object.entries(c.codes).find(([m, cd]) => cd === t && c.master.includes(m));
+  if (byCode) return byCode[0];
+  const k = norm(t), hit = c.master.filter(m => norm(m) === k);
+  return hit.length === 1 ? hit[0] : null;
+}
+function chooseRow(i, input) {
+  const e = A && A.list[i]; if (!e) return;
+  const to = resolveTyped(input.value);
+  if (!to) { toast('会計大将の勘定科目一覧にない名前です。一覧から選ぶか、新規登録してください'); input.focus(); return; }
+  setMap(e, to);
+}
+$('tbody').addEventListener('click', ev => {
+  const b = ev.target.closest('button[data-act]'); if (!b || !A) return;
+  const i = +b.dataset.i, e = A.list[i], c = cur(); if (!e || !c) return;
+  const act = b.dataset.act;
+  if (act === 'pick') { const list = e.st === 'pend' ? e.cands : alts(e), x = list[+b.dataset.j]; if (x) setMap(e, x.m); }
+  else if (act === 'choose') chooseRow(i, b.closest('td').querySelector('input[data-act="typed"]'));
+  else if (act === 'edit') { editing.add(e.name); renderTable(); const inp = $('tbody').querySelector(`input[data-i="${i}"]`); if (inp) inp.focus(); }
+  else if (act === 'cancel') { editing.delete(e.name); renderTable(); }
+  else if (act === 'new') {
+    const nm = e.name.trim(), now = Date.now();
+    if (c.master.includes(nm)) { setMap(e, nm); return; } // もう一覧にあるので、登録は要らない
+    pushUndo();
+    c.master.push(nm);
+    if (c.map[e.key] && !c.map[e.key].del && c.map[e.key].to !== nm) c.map[e.key] = {src: e.name, to: nm, at: now, by: me};
+    c.added[nm] = {at: now, done: false}; decided.add(e.name); editing.delete(e.name);
+    setMasterText();
+    commit(`「${nm}」を会計大将への新規登録にしました`, true, undoAct);
+  } else if (act === 'undo') {
+    pushUndo();
+    const now = Date.now();
+    if (e.st === 'new' && c.added[e.to] && !c.added[e.to].done) {
+      c.added[e.to] = {at: now, done: true, del: true};
+      c.master = c.master.filter(m => m !== e.to);
+      setMasterText();
+    }
+    if (c.map[e.key] && !c.map[e.key].del) c.map[e.key] = {src: e.name, to: null, at: now, by: me, del: true};
+    editing.delete(e.name);
+    commit(c.master.includes(e.name) ? `「${e.name}」を元の名前のままに戻しました` : `「${e.name}」を要確認に戻しました`, true, undoAct);
+  }
+});
+$('tbody').addEventListener('keydown', ev => {
+  const inp = ev.target.closest('input[data-act="typed"]');
+  if (inp && ev.key === 'Enter') { ev.preventDefault(); chooseRow(+inp.dataset.i, inp); }
+});
+$('bulkBtn').addEventListener('click', () => {
+  if (!A || !A.bulkN) return;
+  pushUndo();
+  const c = cur(), now = Date.now(); let n = 0;
+  for (const e of A.list) if (e.st === 'pend' && e.bulk) { c.map[e.key] = {src: e.name, to: e.bulk, at: now, by: me}; decided.add(e.name); n++; }
+  commit(`${n}件を、他の顧問先と同じ対応にしました`, true, undoAct);
+});
+document.querySelector('.seg').addEventListener('click', ev => {
+  const b = ev.target.closest('button[data-f]'); if (!b) return;
+  filter = b.dataset.f; renderTable();
+});
+$('q').addEventListener('input', () => { q = $('q').value; renderTable(); });
+$('undoBtn').addEventListener('click', undoLast);
+addEventListener('keydown', ev => {
+  if ((ev.ctrlKey || ev.metaKey) && !ev.shiftKey && ev.key.toLowerCase() === 'z' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && !$('xdlg').open && !$('rdlg').open && undo.length) { ev.preventDefault(); undoLast(); }
+});
+$('syncBar').addEventListener('click', ev => {
+  const b = ev.target.closest('button[data-s]'); if (!b) return;
+  const s = b.dataset.s;
+  if (s === 'open') chooseShared(false); else if (s === 'create') chooseShared(true); else if (s === 'sync') syncNow(true); else if (s === 'export') exportDict();
+});
+$('fsSync').addEventListener('click', () => syncNow(true));
+$('fsOpen').addEventListener('click', () => chooseShared(false));
+$('fsCreate').addEventListener('click', () => chooseShared(true));
+$('me').addEventListener('input', () => { me = $('me').value.trim(); lsSet(KEY + '-me', me); });
+
+/* 弥生のCSVを開く */
+async function openFile(f) {
+  if (!f) return;
+  if (!cur() || !cur().master.length) { toast('先に、会計大将の勘定科目一覧を読み込んでください'); return; }
+  try {
+    const d = decode(await f.arrayBuffer());
+    file = {name: f.name, client: store.current, rows: parseCSV(d.text), eol: d.text.includes('\r\n') ? '\r\n' : '\n', trail: /\r?\n$/.test(d.text), enc: d.enc, bom: d.bom};
+    filter = 'pend'; editing.clear(); decided.clear(); lastDone = null;
+    const first = analyze(); file.order = new Map(first ? first.list.map((e, i) => [e.name, i]) : []);
+    render();
+    toast(A && A.cnt.pend ? `要確認の科目が${A.cnt.pend}件あります` : '読み込みました。要確認の科目はありません');
+  } catch (e) { toast('ファイルを読み込めませんでした'); }
+}
+$('openBtn').addEventListener('click', () => $('fileIn').click());
+$('fileIn').addEventListener('change', () => { openFile($('fileIn').files[0]); $('fileIn').value = ''; });
+$('closeBtn').addEventListener('click', () => { file = null; lastDone = null; editing.clear(); decided.clear(); render(); });
+const drop = $('drop');
+['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, ev => { ev.preventDefault(); drop.classList.add('on'); }));
+['dragleave', 'drop'].forEach(t => drop.addEventListener(t, () => drop.classList.remove('on')));
+drop.addEventListener('drop', ev => { ev.preventDefault(); openFile(ev.dataTransfer.files[0]); });
+addEventListener('dragover', ev => ev.preventDefault());
+addEventListener('drop', ev => ev.preventDefault());
+
+function startNext() {
+  file = null; lastDone = null; editing.clear(); decided.clear();
+  filter = 'pend'; q = ''; $('q').value = ''; $('cq').value = '';
+  render(); window.scrollTo({top: 0});
+  $('cq').focus({preventScroll: true});
+  toast('次の顧問先を選んで、弥生のCSVを開いてください');
+}
+$('nextBtn').addEventListener('click', startNext);
+$('key').addEventListener('click', ev => { if (ev.target.closest('#toOut')) $('out').scrollIntoView({block: 'start'}); });
+
+/* 書き出し */
+let dlP = null;
+function getDL() { if (!dlP) dlP = inArtifact() ? Promise.resolve(window.claude.use('downloads')).catch(() => null) : Promise.resolve(null); return dlP; }
+async function saveFile(name, bytes, mime) {
+  if (inArtifact()) {
+    const d = await getDL();
+    if (!d) { toast('このページではファイルを保存できません'); return false; }
+    try { await d.save({filename: name, data: bytes}); toast('保存しました：' + name); return true; }
+    catch (e) {
+      const code = e && e.code;
+      toast(code === 'declined' ? '保存をやめました' : code === 'rate_limited' ? '少し待ってから、もう一度押してください' : 'ファイルを保存できませんでした');
+      return false;
+    }
+  }
+  const url = URL.createObjectURL(new Blob([bytes], {type: mime}));
+  const a = document.createElement('a'); a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  toast(preview ? '保存できなかったときは、ツールをEdgeかChromeで直接開いてから書き出してください' : '保存しました：' + name);
+  return true;
+}
+function buildOutput() {
+  const di = store.cols.dr - 1, ci = store.cols.cr - 1, to = new Map(A.list.map(e => [e.name, e.to]));
+  const rows = file.rows.map(r => {
+    if (!r[0] || !FLAG.test(r[0].v.trim())) return r;
+    const nr = r.slice();
+    for (const k of [di, ci]) {
+      const f = nr[k]; if (!f || f.v.trim() === '') continue;
+      const t = to.get(f.v);
+      if (t != null && t !== f.v) nr[k] = {v: t, q: f.q};
+    }
+    return nr;
+  });
+  const enc = outEnc();
+  return encode(toCSV(rows, file.eol, file.trail), enc, enc === 'utf-8' && file.bom);
+}
+/* 書き出す前の確認：書き換わる科目の件数と金額 */
+function askExport(c, bad, lostText) {
+  return new Promise(res => {
+    const d = $('xdlg'), ch = A.list.filter(e => e.to && e.to !== e.name).sort((a, b) => (b.dr + b.cr) - (a.dr + a.cr));
+    const real = ch.filter(e => norm(e.to) !== e.key), looks = ch.filter(e => norm(e.to) === e.key);
+    const from = new Map(); for (const e of A.list) from.set(e.to, (from.get(e.to) || []).concat(e.name));
+    const tbl = (list, merge) => `<div class="scroll"><table class="stack"><thead><tr><th>弥生の科目名 → 会計大将の科目</th><th class="num">件数</th><th class="num">借方の金額</th><th class="num">貸方の金額</th></tr></thead><tbody>` + list.map(e => {
+      const o = merge ? from.get(e.to).filter(n => n !== e.name) : [];
+      return `<tr><td>${showName(e.name)}<span class="ar">→</span><b>${cdOf(e.to)}${merge ? esc(e.to) : showName(e.to)}</b>${o.length ? `<span class="mg">${o.map(n => `「${esc(n)}」`).join('')}と同じ科目にまとまります</span>` : ''}</td><td class="num">${nf(e.count)}件</td><td class="num">${nf(e.dr)}円</td><td class="num">${nf(e.cr)}円</td></tr>`;
+    }).join('') + '</tbody></table></div>';
+    const nn = newNames(), al = [];
+    if (bad) al.push(`Shift_JISで書き出せない文字が${nf(bad)}か所あり、「?」に変わります（${esc(lostText)}）。残すには「やめる」を押して、弥生のデータを直すか、詳細設定の「書き出す文字コード」をUTF-8にしてください（会計大将で読み込めるかは確認が必要です）。`);
+    if (Math.round(A.drSum) !== Math.round(A.crSum)) al.push(`借方合計 ${nf(A.drSum)}円と貸方合計 ${nf(A.crSum)}円が一致していません。`);
+    if (nn.length) al.push(`取り込む前に会計大将へ登録が必要な科目があります：${nn.map(esc).join('、')}`);
+    $('xWho').textContent = `${c.name}　／　${file.name}`;
+    $('xSum').textContent = `仕訳 ${nf(A.data)}行・借方合計 ${nf(A.drSum)}円。科目 ${nf(A.list.length)}種類のうち、別の科目に変わるもの ${nf(real.length)}、表記だけ変わるもの ${nf(looks.length)}、そのまま ${nf(A.list.length - ch.length)}。`;
+    $('xBody').innerHTML = al.map(t => `<p class="al">${t}</p>`).join('') +
+      (real.length ? tbl(real, true) : '<p>別の科目に変わるものはありません。</p>') +
+      (looks.length ? `<details><summary>表記だけ変わるもの（${nf(looks.length)}種類）</summary>${tbl(looks, false)}</details>` : '');
+    const done = v => { d.close(); res(v); };
+    $('xOk').onclick = () => done(true); $('xNo').onclick = () => done(false); d.oncancel = () => res(false);
+    d.showModal(); $('xBody').scrollTop = 0; $('xOk').focus();
+  });
+}
+const safeName = s => s.replace(/[\\/:*?"<>|&#'%]/g, '').replace(/\s+/g, ' ').trim();
+$('exportBtn').addEventListener('click', async () => {
+  applyMasterText();
+  const c = cur(); if (!A || !c || A.cnt.pend || !A.data) return;
+  const {bytes, bad, lost = []} = buildOutput();
+  const lostText = lost.slice(0, 20).join(' ') + (lost.length > 20 ? ' ほか' : '');
+  // 確認の画面で見せた内容と、書き出す内容・記録がずれないように、ここで控えておく
+  const src = file.name, rec = {rows: A.data, changes: A.changes}, first = !Object.values(store.clients).some(x => x.hist.length);
+  if (!await askExport(c, bad, lostText)) return;
+  const name = safeName(`${c.name}_${src.replace(/\.(csv|txt)$/i, '')}_会計大将用`) + '.csv';
+  const ok = await saveFile(name, bytes, 'text/csv');
+  if (!ok) return;
+  c.hist.unshift({id: uid(), at: Date.now(), by: me, file: src, ...rec});
+  if (first) guideDone = true;
+  lastDone = {name, at: Date.now(), file: src, client: c.id, lost: bad ? lostText : ''};
+  if (c.hist.length > 100) c.hist.length = 100;
+  touch(); save(); render();
+
+  if (shared && await perm(shared, false)) syncNow(false);
+});
+$('copyNew').addEventListener('click', async () => {
+  const t = newNames().join('\n');
+  try { await navigator.clipboard.writeText(t); toast('科目名をコピーしました'); }
+  catch (e) { toast('コピーできませんでした。一覧を選択してコピーしてください'); }
+});
+$('doneNew').addEventListener('click', () => {
+  const c = cur(); if (!c) return;
+  pushUndo(); const now = Date.now();
+  newNames().forEach(n => { c.added[n] = {at: now, done: true, ok: true}; });
+  commit('登録済みにしました');
+});
+
+/* 顧問先 */
+function askClient(title, c, withCopy) {
+  return new Promise(res => {
+    const d = $('ndlg');
+    $('nTitle').textContent = title; $('nName').value = c ? c.name : ''; $('nCode').value = c ? c.code : ''; $('nErr').classList.add('hide');
+    $('nCopyWrap').classList.toggle('hide', !withCopy);
+    $('nCopy').innerHTML = '<option value="">空のまま始める（あとで読み込む）</option>' + Object.values(store.clients).filter(x => x.master.length).sort(byOrder).map(x => `<option value="${esc(x.id)}">「${esc(x.name)}」と同じ一覧をコピー</option>`).join('');
+    const done = v => { d.close(); res(v); };
+    $('nForm').onsubmit = ev => {
+      ev.preventDefault();
+      const name = $('nName').value.trim(), code = $('nCode').value.trim();
+      const others = Object.values(store.clients).filter(x => x !== c);
+      const err = !name ? '名前を入れてください。' : others.some(x => x.name === name) ? '同じ名前の顧問先がすでにあります。' : code && others.some(x => x.code === code) ? '同じコードの顧問先がすでにあります。' : '';
+      if (err) { $('nErr').textContent = err; $('nErr').classList.remove('hide'); $('nName').focus(); return; }
+      done({name, code, copy: $('nCopy').value});
+    };
+    $('nNo').onclick = () => done(null);
+    d.oncancel = () => res(null);
+    d.showModal(); $('nName').focus();
+  });
+}
+function askYes(title, msg, ok) {
+  return new Promise(res => {
+    const d = $('cdlg');
+    $('cTitle').textContent = title; $('cMsg').textContent = msg; $('cOk').textContent = ok;
+    $('cForm').onsubmit = ev => { ev.preventDefault(); d.close(); res(true); };
+    $('cNo').onclick = () => { d.close(); res(false); };
+    d.oncancel = () => res(false);
+    d.showModal();
+  });
+}
+function switchClient(id) {
+  if (id === store.current) return;
+  applyMasterText();
+  const had = !!file;
+  store.current = id || null; editing.clear(); decided.clear(); save(); setMasterText(); render();
+  const c = cur();
+  if (c) toast(`「${c.name}」に切り替えました` + (had ? '。前の顧問先のCSVは閉じたので、この顧問先のCSVを開いてください' : ''));
+}
+$('client').addEventListener('change', () => switchClient($('client').value));
+$('cq').addEventListener('input', renderClients);
+$('cq').addEventListener('keydown', ev => {
+  if (ev.key !== 'Enter') return;
+  ev.preventDefault();
+  const nq = norm($('cq').value); if (!nq) return;
+  const hit = Object.values(store.clients).sort(byOrder).find(c => norm(c.name).includes(nq) || norm(c.code).includes(nq));
+  if (hit) { $('cq').value = ''; switchClient(hit.id); renderClients(); }
+});
+$('addClient').addEventListener('click', async () => {
+  const r = await askClient('顧問先を追加', null, true); if (!r) return;
+  pushUndo();
+  const c = blankClient(r.name, r.code), src = store.clients[r.copy];
+  if (src) { c.master = src.master.filter(m => !(src.added[m] && !src.added[m].done)); c.codes = {...src.codes}; c.masterAt = Date.now(); }
+  delete store.gone[r.name];
+  store.clients[c.id] = c; store.current = c.id; editing.clear();
+  setMasterText(); commit(`「${r.name}」を追加しました${src ? '（科目一覧をコピー）' : ''}`);
+});
+$('renClient').addEventListener('click', async () => {
+  const c = cur(); if (!c) return;
+  const r = await askClient('名前・コードを変更', c, false); if (!r || (r.name === c.name && r.code === c.code)) return;
+  pushUndo(); c.name = r.name; c.code = r.code; c.nameAt = Date.now(); commit('変更しました');
+});
+$('delClient').addEventListener('click', async () => {
+  const c = cur(); if (!c) return;
+  if (!await askYes('顧問先を削除', `「${c.name}」の勘定科目一覧・辞書・作業の記録を削除します。共有ファイルと同期すると、ほかのパソコンからも消えます。直後なら「元に戻す」で取り消せます。`, '削除する')) return;
+  backupBefore(`「${c.name}」を削除する前`);
+  pushUndo(); store.gone[c.name] = Date.now(); delete store.clients[c.id];
+  store.current = (Object.values(store.clients).sort(byOrder)[0] || {}).id || null;
+  editing.clear(); setMasterText(); commit('削除しました');
+});
+
+/* 会計大将の勘定科目一覧 */
+$('master').addEventListener('input', () => {
+  if (!cur()) return;
+  if (!mFor) { pushUndo(); mFor = store.current; }
+  clearTimeout(mt);
+  mt = setTimeout(applyMasterText, 500);
+});
+// 書きかけの一覧を確定する。顧問先の切り替えや同期の前にも呼び、別の顧問先に書き込まないようにする
+function applyMasterText() {
+    clearTimeout(mt);
+    const c = mFor && store.clients[mFor]; mFor = null; if (!c) return;
+    const lines = [...new Set($('master').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean))], now = Date.now();
+    c.master = lines; c.masterAt = now;
+    Object.keys(c.added).forEach(n => { if (!lines.includes(n) && !c.added[n].done) c.added[n] = {at: now, done: true}; });
+    commit();
+}
+$('mShow').addEventListener('click', () => { $('masterBox').open = true; $('masterBox').scrollIntoView({block: 'start'}); $('master').focus({preventScroll: true}); });
+let mcsv = null, mhi = -1; // 読み込み途中の科目一覧
+$('mcsvBtn').addEventListener('click', () => $('mcsvIn').click());
+$('mcsvIn').addEventListener('change', async () => {
+  const f = $('mcsvIn').files[0]; $('mcsvIn').value = ''; if (!f) return;
+  if (!cur()) { toast('先に顧問先を追加してください'); return; }
+  const buf = await f.arrayBuffer(), u = new Uint8Array(buf.slice(0, 4));
+  const kind = (u[0] === 0x50 && u[1] === 0x4B) || (u[0] === 0xD0 && u[1] === 0xCF) ? 'Excel' : (u[0] === 0x25 && u[1] === 0x50 && u[2] === 0x44 && u[3] === 0x46) ? 'PDF' : '';
+  if (kind) { toast(`${kind}のファイルは読み込めません。会計大将の「ファイル出力」で、ファイルの種類を「CSV」にして書き出してください`); return; }
+  const rows = splitRows(decode(buf).text);
+  if (!rows.length) { toast('ファイルの中に科目が見つかりませんでした。中身を確認してください'); return; }
+  mcsv = rows;
+  // 見出しか中身で科目名の列が分かれば、そのまま読み込む。分からないときだけ列を選んでもらう
+  if (setupColumns() && mRows().length >= 3) applyMaster(true);
+  else { mPreview(); $('mdlg').showModal(); }
+});
+function splitRows(text) {
+  const head = text.split(/\r?\n/).slice(0, 40).join('\n');
+  const tabs = (head.match(/\t/g) || []).length, commas = (head.match(/,/g) || []).length;
+  let rows = parseCSV(text, tabs > commas ? '\t' : ',').map(r => r.map(c => c.v)).filter(r => r.some(v => v.trim()));
+  if (rows.length && Math.max(...rows.map(r => r.length)) === 1 && rows.filter(r => /\S[ \u3000]+\S/.test(r[0].trim())).length >= rows.length / 2)
+    rows = rows.map(r => r[0].trim().split(/[ \u3000]+/)); // スペースで区切られたテキスト
+  return rows;
+}
+const colL = i => { let s = '', n = i + 1; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
+// 見出しの「科目名」にあたる言葉（略称・カナ・補助などは除く）
+const isNameHead = v => { v = String(v).trim(); return /^名称$|^勘定科目$|科目.*名(称)?$|(正式|漢字)名(称)?$/.test(v) && !/略|カナ|ｶﾅ|補助|部門|英|区分|分類/.test(v); };
+// どの会社にもある科目名。これが一番多く入っている列を、科目名の列とみなす
+const COMMON = ['現金','小口現金','普通預金','当座預金','定期預金','売掛金','買掛金','未払金','未払費用','預り金','仮払金','仮受金','前払費用','売上高','仕入高','役員報酬','給料手当','法定福利費','福利厚生費','旅費交通費','通信費','消耗品費','水道光熱費','地代家賃','支払手数料','租税公課','保険料','減価償却費','雑費','雑収入','受取利息','支払利息','短期借入金','長期借入金','資本金','繰越利益剰余金'];
+function byContent(rows, width) {
+  const sc = Array.from({length: width}, (_, i) => { const vals = new Set(rows.map(r => (r[i] || '').trim())); return COMMON.filter(n => vals.has(n)).length; });
+  const order = sc.map((v, i) => [v, i]).sort((a, b) => b[0] - a[0]);
+  return order[0][0] >= 3 && order[0][0] > (order[1] ? order[1][0] : 0) ? order[0][1] : -1;
+}
+const isCode = v => /^\d{2,8}$/.test(String(v).trim());
+function setupColumns(keep) {
+  const rows = mcsv, width = Math.max(...rows.map(r => r.length));
+  mhi = rows.slice(0, 15).findIndex(r => r.some(isNameHead));
+  let guess = -1, sure = false, codeGuess = -1;
+  if (mhi >= 0) { guess = rows[mhi].findIndex(isNameHead); sure = true; }
+  else {
+    // 見出しで分からないときは中身で判断。科目コードのある最初の行から下を科目とみなす
+    const cg = byContent(rows, width);
+    if (cg >= 0) {
+      guess = cg;
+      const start = rows.findIndex(r => (r[cg] || '').trim() && r.some(isCode));
+      if (start >= 0) {
+        mhi = start - 1; sure = true;
+        const sc = Array.from({length: width}, (_, i) => rows.slice(start, start + 40).filter(r => isCode(r[i] || '')).length);
+        const best = Math.max(...sc); if (best >= 3) codeGuess = sc.indexOf(best);
+      }
+    }
+  }
+  const h = rows[mhi >= 0 ? mhi : 0];
+  if (guess < 0) {
+    let best = -1;
+    for (let i = 0; i < width; i++) {
+      const sc = rows.slice(0, 60).filter(r => r[i] && /[^\d\s.,\-]/.test(r[i])).length;
+      if (sc > best) { best = sc; guess = i; }
+    }
+  }
+  if (codeGuess < 0) codeGuess = h.findIndex(v => /コード/.test(v) && !/補助|部門/.test(v));
+  const opt = i => `<option value="${i}">${colL(i)}列${h[i] ? '（' + esc(h[i].slice(0, 20)) + '）' : ''}</option>`;
+  $('mcol').innerHTML = Array.from({length: width}, (_, i) => opt(i)).join('');
+  $('mcode').innerHTML = '<option value="-1">使わない</option>' + Array.from({length: width}, (_, i) => opt(i)).join('');
+  $('mcol').value = String(keep ? keep.col : guess); $('mcode').value = String(keep ? keep.code : codeGuess);
+  $('mhead').checked = keep ? keep.head : mhi >= 0 || /科目|名称|コード|区分/.test(h.join(''));
+  return sure;
+}
+function mRows() {
+  if (!mcsv) return [];
+  const col = +$('mcol').value, cc = +$('mcode').value, skip = $('mhead').checked, hr = mcsv[mhi >= 0 ? mhi : 0];
+  const labels = new Set(skip ? hr.map(v => v.trim()).filter(Boolean) : []); // ページごとに繰り返される見出しも除く
+  const seen = new Set(), out = [];
+  for (const r of mcsv.slice(skip ? (mhi >= 0 ? mhi + 1 : 1) : 0)) {
+    const v = (r[col] || '').trim();
+    if (!v || labels.has(v) || /^[\d\s\/.\-]+$/.test(v) || seen.has(v)) continue;
+    seen.add(v); out.push([v, cc >= 0 ? (r[cc] || '').trim() : '']);
+  }
+  return out;
+}
+function mGrid() {
+  if (!mcsv) return;
+  const width = Math.max(...mcsv.map(r => r.length)), col = +$('mcol').value, cc = +$('mcode').value;
+  const from = Math.max(0, mhi), rows = mcsv.slice(Math.max(0, from - 2), from + 7);
+  const cls = i => i === col ? ' class="n"' : i === cc ? ' class="c"' : '';
+  $('mgrid').innerHTML = `<thead><tr>${Array.from({length: width}, (_, i) => `<th${cls(i)}><button type="button" data-col="${i}" aria-label="${colL(i)}列を科目名にする">${colL(i)}</button></th>`).join('')}</tr></thead>` +
+    '<tbody>' + rows.map(r => `<tr>${Array.from({length: width}, (_, i) => `<td${cls(i)}>${esc(r[i] || '')}</td>`).join('')}</tr>`).join('') + '</tbody>';
+}
+$('mgrid').addEventListener('click', ev => {
+  const b = ev.target.closest('button[data-col]'); if (!b) return;
+  $('mcol').value = b.dataset.col; mPreview();
+});
+function mPreview() {
+  mGrid();
+  const n = mRows();
+  $('mprev').innerHTML = n.length ? n.slice(0, 5).map(([v, cd]) => `<li>${cd ? `<span class="cd">${esc(cd)}</span>` : ''}${esc(v)}</li>`).join('') + (n.length > 5 ? `<li style="list-style:none">ほか${nf(n.length - 5)}科目</li>` : '') : '<li>この列には科目名がありません。別の列を選んでください。</li>';
+  $('mApply').disabled = !n.length;
+}
+['mcol', 'mcode', 'mhead'].forEach(id => $(id).addEventListener('change', mPreview));
+// mLast：「列を選び直す」用に、最後に読み込んだファイルと列を覚えておく
+function applyMaster(auto) {
+  const c = cur(), rows = mRows(); if (!c || !rows.length) return;
+  if (c.master.length) backupBefore(`「${c.name}」の科目一覧を読み込み直す前`);
+  pushUndo();
+  const names = rows.map(r => r[0]), now = Date.now();
+  const keep = Object.entries(c.added).filter(([n, v]) => !v.done && !names.includes(n)).map(([n]) => n);
+  Object.keys(c.added).forEach(n => { if (names.includes(n) && !c.added[n].done) c.added[n] = {at: now, done: true}; });
+  c.master = names.concat(keep); c.masterAt = now;
+  c.codes = {}; rows.forEach(([n, cd]) => { if (cd) c.codes[n] = cd; });
+  const col = +$('mcol').value, h = mcsv[mhi >= 0 ? mhi : 0];
+  mLast = {rows: mcsv, client: c.id, col, code: +$('mcode').value, head: $('mhead').checked};
+  mcsv = null;
+  if ($('mdlg').open) $('mdlg').close();
+  setMasterText();
+  commit(auto ? `勘定科目一覧を${names.length}科目読み込みました（科目名は${colL(col)}列${h[col] && isNameHead(h[col]) ? '「' + h[col] + '」' : ''}）。列が違っていたら「列を選び直す」で直せます` : `勘定科目一覧を${names.length}科目読み込みました`);
+}
+$('mForm').addEventListener('submit', ev => { ev.preventDefault(); applyMaster(false); });
+$('mCancel').addEventListener('click', () => {
+  mcsv = null; $('mdlg').close();
+  const c = cur(); if (c && !c.master.length) toast('勘定科目一覧は、まだ読み込まれていません');
+});
+$('mdlg').addEventListener('cancel', () => { mcsv = null; });
+$('mRecol').addEventListener('click', () => {
+  if (!mLast || mLast.client !== store.current) return;
+  mcsv = mLast.rows; setupColumns(mLast); mPreview(); $('mdlg').showModal();
+});
+
+/* 辞書 */
+function openDict() { if (!cur()) return; dEdit = null; dSel.clear(); renderDict(); $('ddlg').showModal(); $('dq').focus(); }
+$('dictBtn').addEventListener('click', openDict);
+$('dictBtn2').addEventListener('click', openDict);
+$('frow').addEventListener('click', ev => { if (ev.target.closest('[data-open-dict]')) openDict(); });
+$('dClose').addEventListener('click', () => $('ddlg').close());
+$('ddlg').addEventListener('cancel', ev => { if (dEdit !== null) { ev.preventDefault(); dEdit = null; renderDict(); } });
+$('dq').addEventListener('input', () => { dq = $('dq').value; renderDict(); });
+$('dsort').addEventListener('change', () => { dsort = $('dsort').value; renderDict(); });
+function tomb(c, k, v, now) { c.map[k] = {src: v.src, to: null, at: now, by: me, del: true}; }
+// 会計大将に同じ名前の科目があるときは、本当に別の科目へ書き換えるか確かめる
+const askForce = (src, to) => askYes('同じ名前の科目があります', `会計大将には「${src}」という科目がすでにあります。それでも、弥生の「${src}」を「${to}」に書き換えますか？`, '書き換える');
+async function saveDictEdit(ent) {
+  const c = cur(), inp = $('dEditIn'); if (!c || !ent || !inp) return;
+  const to = resolveTyped(inp.value);
+  if (!to) { toast('会計大将の勘定科目一覧にない名前です。一覧から選んでください'); inp.focus(); return; }
+  const force = to !== ent[1].src && c.master.includes(ent[1].src);
+  if (to === ent[1].to && force === !!ent[1].force) { dEdit = null; renderDict(); return; }
+  if (force && !await askForce(ent[1].src, to)) return;
+  dEdit = null;
+  pushUndo();
+  c.map[ent[0]] = {src: ent[1].src, to, at: Date.now(), by: me, ...(force ? {force: true} : {})};
+  commit(`「${ent[1].src || ent[0]}」→「${to}」に変えました`, true, undoAct);
+}
+$('dbody').addEventListener('click', ev => {
+  const t = ev.target.closest('[data-d]'); if (!t) return;
+  const c = cur(), act = t.dataset.d, ent = dview[+t.dataset.i]; if (!c) return;
+  if (act === 'sel') { if (!ent) return; if (t.checked) dSel.add(ent[0]); else dSel.delete(ent[0]); renderDict(); }
+  else if (act === 'edit') { dEdit = ent[0]; renderDict(); }
+  else if (act === 'cancel') { dEdit = null; renderDict(); }
+  else if (act === 'save') saveDictEdit(ent);
+  else if (act === 'del' && ent) { pushUndo(); tomb(c, ent[0], ent[1], Date.now()); dSel.delete(ent[0]); commit(`「${ent[1].src || ent[0]}」の対応を削除しました`, true, undoAct); }
+});
+$('dbody').addEventListener('keydown', ev => {
+  if (ev.target.id === 'dEditIn' && ev.key === 'Enter') { ev.preventDefault(); saveDictEdit(dview.find(([k]) => k === dEdit)); }
+});
+$('dAll').addEventListener('change', () => { for (const [k] of dview) { if ($('dAll').checked) dSel.add(k); else dSel.delete(k); } renderDict(); });
+async function delKeys(keys, label) {
+  const c = cur(); if (!c || !keys.length) return;
+  if (!await askYes('辞書から削除', `${label}${keys.length}件の対応を削除します。削除した科目は、要確認に戻ります。直後なら「取り消す」で元に戻せます。`, '削除する')) return;
+  backupBefore(`「${c.name}」の辞書を${keys.length}件削除する前`);
+  pushUndo(); const now = Date.now();
+  for (const k of keys) if (c.map[k]) tomb(c, k, c.map[k], now);
+  dSel.clear();
+  commit(`${keys.length}件の対応を削除しました`, true, undoAct);
+}
+$('dDelSel').addEventListener('click', () => delKeys([...dSel], '選んだ'));
+$('dDelAll').addEventListener('click', () => { const c = cur(); if (c) delKeys(dictEntries(c).map(([k]) => k), `「${c.name}」の辞書のすべて、`); });
+async function addDict() {
+  const c = cur(); if (!c) return;
+  const src = $('dAddSrc').value.trim(), to = resolveTyped($('dAddTo').value);
+  if (!src) { toast('弥生の科目名を入れてください'); $('dAddSrc').focus(); return; }
+  if (!to) { toast('会計大将の勘定科目一覧にない名前です。一覧から選んでください'); $('dAddTo').focus(); return; }
+  const force = to !== src && c.master.includes(src);
+  if (force && !await askForce(src, to)) return;
+  pushUndo();
+  const k = norm(src), had = c.map[k] && !c.map[k].del;
+  c.map[k] = {src, to, at: Date.now(), by: me, ...(force ? {force: true} : {})};
+  $('dAddSrc').value = ''; $('dAddTo').value = ''; $('dAddSrc').focus();
+  commit(`「${src}」→「${to}」を${had ? '上書き' : '追加'}しました`, true, undoAct);
+}
+$('dAddBtn').addEventListener('click', addDict);
+['dAddSrc', 'dAddTo'].forEach(id => $(id).addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); addDict(); } }));
+async function exportDict() {
+  if (!Object.keys(store.clients).length && !Object.keys(store.gone).length) { toast('書き出す顧問先がありません'); return; }
+  const ok = await saveFile('科目名そろえ_辞書.json', new TextEncoder().encode(exportData()), 'application/json');
+  if (ok) { store.dirty = 0; save(); renderSync(); }
+}
+$('dExport').addEventListener('click', exportDict);
+$('dImportBtn').addEventListener('click', () => $('dImportIn').click());
+$('dImportIn').addEventListener('change', async () => {
+  const f = $('dImportIn').files[0]; $('dImportIn').value = ''; if (!f) return;
+  let j; try { j = JSON.parse(await f.text()); } catch (e) { j = null; }
+  if (!validData(j)) { toast('このツールの辞書ファイルではありません'); return; }
+  backupBefore('辞書ファイルを読み込む前');
+  pushUndo(true);
+  const r = mergeInto(j);
+  editing.clear(); setMasterText(); save(); render();
+  toast(`辞書を読み込みました（更新された対応 ${r.nm}件・新しい顧問先 ${r.nc}件）`);
+});
+
+/* 詳細設定 */
+['colDr', 'colCr'].forEach(id => $(id).addEventListener('change', () => {
+  const v = Math.max(1, Math.min(95, parseInt($(id).value, 10) || 1));
+  store.cols[id === 'colDr' ? 'dr' : 'cr'] = v; commit('', false);
+}));
+$('outEnc').addEventListener('change', () => { store.outEnc = $('outEnc').value; commit('', false); });
+
+/* Markdownへの書き出し（表の全件） */
+addEventListener('claude:export', e => {
+  if (!A) return;
+  e.detail.setRows('#tbl', A.list.map(x => ({'弥生の科目名': x.name, '件数': String(x.count), '状態': ST[x.st][0], '会計大将の科目': x.to || '未決定'})));
+});
+
+/* 起動 */
+if (/^https?:$/.test(location.protocol) && !inArtifact()) { $('setupWeb').classList.remove('hide'); $('setupFile').classList.add('hide'); }
+$('me').value = me;
+setMasterText(); render(); save(); renderBk();
+getDL();
+if (FS) (async () => {
+  const h = await idbGet('shared'); if (shared) return; // 読み出しを待つ間に選ばれていたら、そちらを使う
+  shared = h; render();
+  if (shared) { if (await perm(shared, false)) await syncNow(false); else { needSync = true; renderSync(); } }
+})();
+const H = window.claude && window.claude.hot;
+if (H && H.snapshot) H.snapshot(() => ({filter, q}));
+if (H && H.ready) H.ready(d => {
+  if (d && d.filter) filter = d.filter;
+  if (d && typeof d.q === 'string') { q = d.q; $('q').value = q; }
+  renderTable();
+});
+if (location.hash === '#selftest') window.__ks = {get store() { return store; }, get A() { return A; }, setShared(h) { shared = h; renderSync(); }, undoLast, backupBefore, putBackup, get bk() { return bkRows; }, openFile, buildOutput, switchClient, get file() { return file; }, sync: () => syncNow(true), mergeInto, exportData};
+}
+</script>
+</body>
+</html>
