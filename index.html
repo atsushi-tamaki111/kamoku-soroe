@@ -158,6 +158,8 @@ tr.just>td:first-child{box-shadow:inset 4px 0 0 var(--ok)}
 .cands{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch}
 .cand{display:grid;text-align:start;padding:8px 16px;border-color:var(--navy);font-size:17px}
 .cand .pct{color:var(--sub);font-weight:400;font-size:14px}
+.opp{color:var(--danger);font-size:14px}
+.agree{border:1px solid var(--warnline);border-radius:10px;padding:8px 14px;font-weight:700!important}
 .cand.oth{background:var(--tint);box-shadow:inset 0 0 0 1px var(--navy)}
 .more{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;align-items:center}
 .more input{flex:1 1 12em;max-width:20em}
@@ -542,7 +544,7 @@ dialog{padding:18px}#ddlg .dh,#xdlg .dh,#ddlg .db,#xdlg .db,#xdlg .btns{padding-
   </div>
 </section>
 
-<footer class="wrap"><p class="small sub">科目名そろえツール 1.12（2026年12月24日）</p></footer>
+<footer class="wrap"><p class="small sub">科目名そろえツール 1.13（2026年12月24日）</p></footer>
 
 <div id="dock" class="hide" role="region" aria-label="いまの作業"><div class="wrap">
   <div><p id="dockWho"></p><p id="dockMsg"></p></div>
@@ -669,6 +671,16 @@ function sim(a, b) {
   if (a.includes(b) || b.includes(a)) d = Math.max(d, .6 + .3 * Math.min(a.length, b.length) / Math.max(a.length, b.length));
   return Math.min(d, .99);
 }
+// 名前は似ていても意味が反対の科目。取り違えても貸借は合ったままで気づきにくいので、人に確かめる
+const OPP = [['売掛', '買掛'], ['仮払', '仮受'], ['受取', '支払'], ['前払', '前受'], ['前払', '未払'], ['前受', '未収'], ['未払', '未収'], ['短期', '長期'], ['貸付', '借入'], ['主貸', '主借'], ['繰入', '戻入'], ['売上', '仕入'], ['収入', '損失'], ['収入', '費用'], ['収益', '費用'], ['利益', '損失'], ['却益', '却損'], ['差益', '差損'], ['価益', '価損'], ['雑益', '雑損'], ['雑収', '雑損'], ['預リ', '預ケ']];
+function opposite(s, t) {
+  if (!s || !t) return false;
+  // 1年内に返済・回収する長期の科目は、短期と同じ扱い
+  const f = x => norm(x).replace('売上原価', '').replace(/[1一]年以?内.*長期/, '短期'), a = f(s), b = f(t);
+  const hit = (x, y) => a.includes(x) && !a.includes(y) && b.includes(y) && !b.includes(x);
+  return OPP.some(([x, y]) => hit(x, y) || hit(y, x));
+}
+const askOpp = (src, to) => askYes('意味が反対の科目かもしれません', `「${src}」を「${to}」に書き換えようとしています。取り違えると貸借は合ったままになり、あとで気づきにくくなります。本当に「${to}」でよいですか？`, 'この科目に決める');
 function reasons(s, t) {
   const r = [], all = s + t, w = x => x.replace(/\s/g, '');
   if (/\s/.test(all)) r.push('スペース');
@@ -1075,11 +1087,12 @@ function analyze() {
   const c = cur(); if (!file || !c || !c.master.length) return null;
   const di = store.cols.dr - 1, ci = store.cols.cr - 1, da = di + 4, ca = ci + 4;
   const amt = f => { const n = Number(String(f ? f.v : '').replace(/[,\s]/g, '')); return Number.isFinite(n) ? n : 0; };
-  const names = new Map(); let data = 0, short = 0, drSum = 0, crSum = 0;
+  const names = new Map(), shortAt = []; let data = 0, short = 0, drSum = 0, crSum = 0, line = 0;
   for (const r of file.rows) {
+    line++;
     if (!r[0] || !FLAG.test(r[0].v.trim())) continue;
     data++;
-    if (r.length <= Math.max(di, ci)) short++;
+    if (r.length <= Math.max(di, ci)) { short++; if (shortAt.length < 5) shortAt.push(line); }
     drSum += amt(r[da]); crSum += amt(r[ca]);
     for (const k of [di, ci]) {
       const f = r[k]; if (!f || f.v.trim() === '') continue;
@@ -1114,7 +1127,7 @@ function analyze() {
       e.note = '表記の違いだけで同じになる科目が会計大将に複数あります。どれか選んでください。';
     } else {
       const o = oi.has(k) ? [...oi.get(k)].sort((a, b) => b[1] - a[1]) : [];
-      if (o.length === 1) e.bulk = o[0][0];
+      if (o.length === 1 && !opposite(s, o[0][0])) e.bulk = o[0][0]; // 意味が反対かもしれないものは、まとめて決めない
       const sims = mnorm.filter(([m]) => !o.some(x => x[0] === m)).map(([m, n]) => [m, sim(k, n)]).filter(x => x[1] >= .34).sort((a, b) => b[1] - a[1]).slice(0, 3);
       e.cands = o.map(([m, n]) => ({m, why: `他の顧問先で使用（${n}社）`, o: true}))
         .concat(sims.map(([m, v]) => ({m, why: `似ている度 ${Math.round(v * 100)}%`}))).slice(0, 4);
@@ -1126,7 +1139,7 @@ function analyze() {
   const cnt = {exact: 0, auto: 0, dict: 0, pend: 0, new: 0};
   let changes = 0, bulkN = 0;
   for (const e of list) { cnt[e.st]++; if (e.to && e.to !== e.name) changes += e.count; if (e.st === 'pend' && e.bulk) bulkN++; }
-  return {list, cnt, data, short, changes, drSum, crSum, bulkN};
+  return {list, cnt, data, short, shortAt, changes, drSum, crSum, bulkN};
 }
 
 /* ---------- 表示 ---------- */
@@ -1171,8 +1184,8 @@ function renderDock() {
   $('dock').classList.toggle('hide', !on); document.body.classList.toggle('docked', on); if (!on) return;
   const n = A.cnt.pend;
   $('dockWho').textContent = `${cur().name}　／　${file.name}`;
-  $('dockMsg').innerHTML = n ? `要確認があと<b>${nf(n)}</b>件` : lastDone ? '書き出しました' : 'すべての科目がそろいました';
-  $('dockBtn').textContent = n ? '次の要確認へ' : lastDone ? '次の作業を始める' : 'CSVを書き出す';
+  $('dockMsg').innerHTML = n ? `要確認があと<b>${nf(n)}</b>件` : A.short ? '列が足りない行があり、書き出せません' : lastDone ? '書き出しました' : 'すべての科目がそろいました';
+  $('dockBtn').textContent = n ? '次の要確認へ' : A.short ? '注意を見る' : lastDone ? '次の作業を始める' : 'CSVを書き出す';
 }
 function goPend() {
   filter = 'pend'; q = ''; $('q').value = ''; renderTable();
@@ -1180,7 +1193,7 @@ function goPend() {
   r.scrollIntoView({block: 'center'});
   const b = r.querySelector('button, input'); if (b) b.focus({preventScroll: true});
 }
-$('dockBtn').addEventListener('click', () => { if (A && A.cnt.pend) goPend(); else if (lastDone) startNext(); else $('exportBtn').click(); });
+$('dockBtn').addEventListener('click', () => { if (A && A.cnt.pend) goPend(); else if (A && A.short) $('warn').scrollIntoView({block: 'center'}); else if (lastDone) startNext(); else $('exportBtn').click(); });
 const dockIO = new IntersectionObserver(es => $('dock').classList.toggle('away', es[es.length - 1].isIntersecting), {threshold: 1});
 dockIO.observe($('exportBtn'));
 $('helpBtn').addEventListener('click', () => { $('helpBox').open = true; $('helpBox').scrollIntoView({block: 'start'}); });
@@ -1252,7 +1265,7 @@ function renderCards() {
   let msg = '';
   if (file && c && !c.master.length) msg = '先に、2の科目一覧を読み込んでください。読み込むと照らし合わせが始まります。';
   else if (A && A.data === 0) msg = '弥生インポート形式の仕訳が見つかりませんでした。1列目が識別フラグ（2000など）の形式で書き出したか確認してください。';
-  else if (A && A.short) msg = `列の数が足りない行が${nf(A.short)}行あります。詳細設定の列番号を確認してください。`;
+  else if (A && A.short) msg = `列の数が足りない行が${nf(A.short)}行あるため、書き出せません（${A.shortAt.join('、')}行目${A.short > A.shortAt.length ? 'ほか' : ''}）。弥生会計からCSVを書き出し直してください。弥生インポート形式以外のときは、詳細設定の列番号も確認してください。`;
   else if (A && A.list.length >= 6 && A.cnt.pend / A.list.length > .5) msg = '半分以上の科目が一致しません。選んでいる顧問先と、会計大将の科目一覧が合っているか確認してください。';
   else if (nw) msg = `会計大将への登録待ちの科目が${nw}件あります。登録したら「登録済みにする」を押してください。`;
   $('warn').textContent = msg; $('warn').classList.toggle('hide', !msg);
@@ -1288,7 +1301,7 @@ const cdOf = m => { const c = cur(), x = c && c.codes[m]; return x ? `<span clas
 const c0 = () => { const c = cur(); return c ? c.master : []; };
 function picker(e, i, editMode) {
   const cb = e.cands.length
-    ? e.cands.map((x, j) => `<button type="button" class="cand${x.o ? ' oth' : ''}" data-act="pick" data-i="${i}" data-j="${j}">${cdOf(x.m)}${esc(x.m)}<span class="pct">${esc(x.why)}</span></button>`).join('')
+    ? e.cands.map((x, j) => `<button type="button" class="cand${x.o ? ' oth' : ''}" data-act="pick" data-i="${i}" data-j="${j}">${cdOf(x.m)}${esc(x.m)}<span class="pct">${esc(x.why)}</span>${opposite(e.name, x.m) ? '<span class="opp">意味が反対かもしれません</span>' : ''}</button>`).join('')
     : (editMode ? '' : '<span class="sub small">似ている科目は見つかりませんでした。</span>');
   return `${e.note ? `<p class="note">${esc(e.note)}</p>` : ''}${cb ? `<div class="cands">${cb}</div>` : ''}
     <div class="more"><input type="text" list="mlist" data-act="typed" data-i="${i}" placeholder="${e.cands.length ? 'ほかの科目を' : ''}科目名かコードで探す" aria-label="${esc(e.name)}の対応先を入力" autocomplete="off">
@@ -1335,6 +1348,7 @@ function renderOut() {
   if (!A) { s.textContent = '弥生のCSVを開くと書き出せます。'; s.className = 'sub'; b.disabled = true; }
   else if (A.cnt.pend) { s.innerHTML = `要確認があと<b>${nf(A.cnt.pend)}</b>件あります。すべて決めると書き出せます。`; s.className = ''; b.disabled = true; }
   else if (!A.data) { s.textContent = '書き出せる仕訳がありません。'; s.className = 'sub'; b.disabled = true; }
+  else if (A.short) { s.innerHTML = `列の数が足りない行が<b>${nf(A.short)}</b>行あるため、書き出せません。弥生会計からCSVを書き出し直してください。`; s.className = ''; b.disabled = true; }
   else { s.innerHTML = `勘定科目名を<b>${nf(A.changes)}</b>か所書き換えます。文字コードは${outEnc() === 'utf-8' ? 'UTF-8' : 'Shift_JIS'}です。`; s.className = ''; b.disabled = false; }
   if (A && A.data) {
     const ok = Math.round(A.drSum) === Math.round(A.crSum);
@@ -1426,6 +1440,11 @@ function setMap(e, to) {
   editing.delete(e.name); decided.add(e.name);
   commit(`「${e.name}」→「${to}」にしました`, true, undoAct);
 }
+async function decide(e, to) {
+  const id = store.current, f = file;
+  if (opposite(e.name, to) && (!await askOpp(e.name, to) || store.current !== id || file !== f)) return;
+  setMap(e, to);
+}
 function resolveTyped(v) {
   const c = cur(), t = v.trim(); if (!t || !c) return null;
   if (c.master.includes(t)) return t;
@@ -1438,13 +1457,13 @@ function chooseRow(i, input) {
   const e = A && A.list[i]; if (!e) return;
   const to = resolveTyped(input.value);
   if (!to) { toast('会計大将の勘定科目一覧にない名前です。一覧から選ぶか、「〇〇のまま使う」を押してください'); input.focus(); return; }
-  setMap(e, to);
+  decide(e, to);
 }
 $('tbody').addEventListener('click', ev => {
   const b = ev.target.closest('button[data-act]'); if (!b || !A) return;
   const i = +b.dataset.i, e = A.list[i], c = cur(); if (!e || !c) return;
   const act = b.dataset.act;
-  if (act === 'pick') { const list = e.st === 'pend' ? e.cands : alts(e), x = list[+b.dataset.j]; if (x) setMap(e, x.m); }
+  if (act === 'pick') { const list = e.st === 'pend' ? e.cands : alts(e), x = list[+b.dataset.j]; if (x) decide(e, x.m); }
   else if (act === 'choose') chooseRow(i, b.closest('td').querySelector('input[data-act="typed"]'));
   else if (act === 'edit') { editing.add(e.name); renderTable(); const inp = $('tbody').querySelector(`input[data-i="${i}"]`); if (inp) inp.focus(); }
   else if (act === 'cancel') { editing.delete(e.name); renderTable(); }
@@ -1581,22 +1600,28 @@ function askExport(c, bad, lostText) {
     }).join('') + '</tbody></table></div>';
     const nn = newNames(), al = [];
     if (bad) al.push(`Shift_JISで書き出せない文字が${nf(bad)}か所あり、「?」に変わります（${esc(lostText)}）。残すには「やめる」を押して、弥生のデータを直すか、詳細設定の「書き出す文字コード」をUTF-8にしてください（会計大将で読み込めるかは確認が必要です）。`);
-    if (Math.round(A.drSum) !== Math.round(A.crSum)) al.push(`借方合計 ${nf(A.drSum)}円と貸方合計 ${nf(A.crSum)}円が一致していません。`);
+    const odd = Math.round(A.drSum) !== Math.round(A.crSum), opp = real.filter(e => opposite(e.name, e.to));
+    if (opp.length) al.push(`意味が反対かもしれない書き換えがあります：${opp.map(e => `「${esc(e.name)}」→「${esc(e.to)}」`).join('、')}。違っていたら「やめる」を押し、その科目の「変える」で直してください。`);
+    if (odd) al.push(`借方合計 ${nf(A.drSum)}円と貸方合計 ${nf(A.crSum)}円が一致していません。`);
     if (nn.length) al.push(`取り込む前に会計大将へ登録が必要な科目があります：${nn.map(esc).join('、')}`);
     $('xWho').textContent = `${c.name}　／　${file.name}`;
     $('xSum').textContent = `仕訳 ${nf(A.data)}行・借方合計 ${nf(A.drSum)}円。科目 ${nf(A.list.length)}種類のうち、別の科目に変わるもの ${nf(real.length)}、表記だけ変わるもの ${nf(looks.length)}、そのまま ${nf(A.list.length - ch.length)}。`;
     $('xBody').innerHTML = al.map(t => `<p class="al">${t}</p>`).join('') +
       (real.length ? tbl(real, true) : '<p>別の科目に変わるものはありません。</p>') +
       (looks.length ? `<details><summary>表記だけ変わるもの（${nf(looks.length)}種類）</summary>${tbl(looks, false)}</details>` : '');
+    // 見落とすと影響が大きい注意があるときは、確かめた印を付けるまで書き出せない
+    const must = odd || opp.length > 0;
+    if (must) $('xBody').insertAdjacentHTML('beforeend', '<label class="chk agree"><input type="checkbox" id="xAgree">上の注意を確かめました。このまま書き出します</label>');
+    $('xOk').disabled = must; if (must) $('xAgree').onchange = () => { $('xOk').disabled = !$('xAgree').checked; };
     const done = v => { d.close(); res(v); };
     $('xOk').onclick = () => done(true); $('xNo').onclick = () => done(false); d.oncancel = () => res(false);
-    d.showModal(); $('xBody').scrollTop = 0; $('xOk').focus();
+    d.showModal(); $('xBody').scrollTop = 0; (must ? $('xNo') : $('xOk')).focus();
   });
 }
 const safeName = s => s.replace(/[\\/:*?"<>|&#'%]/g, '').replace(/\s+/g, ' ').trim();
 $('exportBtn').addEventListener('click', async () => {
   applyMasterText();
-  const c = cur(); if (!A || !c || A.cnt.pend || !A.data) return;
+  const c = cur(); if (!A || !c || A.cnt.pend || !A.data || A.short) return;
   const {bytes, bad, lost = []} = buildOutput();
   const lostText = lost.slice(0, 20).join(' ') + (lost.length > 20 ? ' ほか' : '');
   // 確認の画面で見せた内容と、書き出す内容・記録がずれないように、ここで控えておく
@@ -1859,6 +1884,7 @@ async function saveDictEdit(ent) {
   const force = to !== ent[1].src && c.master.includes(ent[1].src);
   if (to === ent[1].to && force === !!ent[1].force) { dEdit = null; renderDict(); return; }
   if (force && !await askForce(ent[1].src, to)) return;
+  if (opposite(ent[1].src, to) && !await askOpp(ent[1].src, to)) return;
   dEdit = null;
   pushUndo();
   c.map[ent[0]] = {src: ent[1].src, to, at: Date.now(), by: me, ...(force ? {force: true} : {})};
@@ -1895,6 +1921,7 @@ async function addDict() {
   if (!to) { toast('会計大将の勘定科目一覧にない名前です。一覧から選んでください'); $('dAddTo').focus(); return; }
   const force = to !== src && c.master.includes(src);
   if (force && !await askForce(src, to)) return;
+  if (opposite(src, to) && !await askOpp(src, to)) return;
   pushUndo();
   const k = norm(src), had = c.map[k] && !c.map[k].del;
   c.map[k] = {src, to, at: Date.now(), by: me, ...(force ? {force: true} : {})};
