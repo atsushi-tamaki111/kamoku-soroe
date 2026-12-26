@@ -158,6 +158,9 @@ tr.just>td:first-child{box-shadow:inset 4px 0 0 var(--ok)}
 .cands{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch}
 .cand{display:grid;text-align:start;padding:8px 16px;border-color:var(--navy);font-size:17px}
 .cand .pct{color:var(--sub);font-weight:400;font-size:14px}
+.fresh{border:2px solid var(--warnline);border-radius:10px;padding:12px 14px;margin:0 0 16px}
+.fresh h3,.known{margin:0 0 4px;font-size:16px}
+.fresh p{margin:0 0 8px}
 .opp{color:var(--danger);font-size:14px}
 .agree{border:1px solid var(--warnline);border-radius:10px;padding:8px 14px;font-weight:700!important}
 .cand.oth{background:var(--tint);box-shadow:inset 0 0 0 1px var(--navy)}
@@ -241,7 +244,7 @@ dialog .btns{justify-content:flex-end}
 #ddlg[open],#xdlg[open]{display:flex;flex-direction:column}
 #ddlg .dh{display:flex;gap:12px;align-items:center;justify-content:space-between}#ddlg .dh button{flex:none}
 #ddlg .dh,#xdlg .dh{padding:18px 24px 14px;border-bottom:1px solid var(--line)}
-#ddlg .db,#xdlg .db{padding:16px 24px 24px;overflow:auto;display:grid;gap:14px;align-content:start}
+#ddlg .db,#xdlg .db{padding:16px 24px 24px;overflow:auto;display:grid;gap:14px;align-content:start;grid-auto-rows:max-content}
 .dtools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
 .dtools .g{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 #dq{width:16em}
@@ -544,7 +547,7 @@ dialog{padding:18px}#ddlg .dh,#xdlg .dh,#ddlg .db,#xdlg .db,#xdlg .btns{padding-
   </div>
 </section>
 
-<footer class="wrap"><p class="small sub">科目名そろえツール 1.13（2026年12月24日）</p></footer>
+<footer class="wrap"><p class="small sub">科目名そろえツール 1.14（2026年12月24日）</p></footer>
 
 <div id="dock" class="hide" role="region" aria-label="いまの作業"><div class="wrap">
   <div><p id="dockWho"></p><p id="dockMsg"></p></div>
@@ -1042,24 +1045,75 @@ async function perm(h, ask) {
   const o = {mode: 'readwrite'};
   try { if ((await h.queryPermission(o)) === 'granted') return true; if (!ask) return false; return (await h.requestPermission(o)) === 'granted'; } catch (e) { return false; }
 }
-async function syncNow(ask) {
+const pause = (min, more) => new Promise(r => setTimeout(r, min + Math.random() * more));
+// 共有ファイルを読む。ほかの職員が書き込んでいる最中は読めないことがあるので、少し待って読み直す。空なら null
+async function readShared() {
+  let err = null;
+  for (let i = 0; i < 4; i++) {
+    if (i) await pause(200, 300);
+    try {
+      const text = await (await shared.getFile()).text();
+      if (!text.trim()) { if (i) return null; continue; }
+      let j; try { j = JSON.parse(text); } catch (e) { j = null; }
+      if (validData(j)) return j;
+      err = Object.assign(new Error('not a dictionary'), {bad: true});
+    } catch (e) { err = e; }
+  }
+  if (err) throw err;
+  return null;
+}
+// 共有ファイルの中身に、このパソコンの内容がすべて入っているか
+function covers(j) {
+  for (const [n, at] of Object.entries(store.gone)) if (!(+(j.gone || {})[n] >= at)) return false;
+  for (const c of Object.values(store.clients)) {
+    const f = j.clients.find(x => x && x.id === c.id) || j.clients.find(x => x && x.name === c.name); if (!f) return false;
+    const fm = f.map || {}, fa = f.added || {}, fl = Array.isArray(f.master) ? f.master : [], fh = Array.isArray(f.hist) ? f.hist : [];
+    if ((f.nameAt || 1) < (c.nameAt || 0) || (f.masterAt || 1) < (c.masterAt || 0)) return false;
+    if ((f.masterAt || 1) === (c.masterAt || 1) && !c.master.every(m => fl.includes(m))) return false;
+    for (const [k, v] of Object.entries(c.map)) if (!fm[k] || (+fm[k].at || 0) < (v.at || 0)) return false;
+    for (const [k, v] of Object.entries(c.added)) if (!fa[k] || normAdded(fa[k]).at < v.at) return false;
+    const ids = new Set(fh.map(h => h && h.id)), oldest = fh.length >= 100 ? Math.min(...fh.map(h => h.at)) : -1;
+    if (c.hist.some(h => !ids.has(h.id) && h.at > oldest)) return false; // 記録は新しい100件だけなので、それより古いものは数えない
+  }
+  return true;
+}
+// 書いた直後の確認をすり抜けた上書き（共有フォルダの反映の遅れなど）に備え、少し後にもう一度だけ確かめる
+let lateT = 0;
+function lateCheck() {
+  clearTimeout(lateT);
+  lateT = setTimeout(async () => {
+    if (!shared || syncing || store.dirty) return;
+    try { if (!await perm(shared, false)) return; const j = await readShared(); if (!syncing && !store.dirty && (!j || !covers(j))) await syncNow(false, true); } catch (e) {}
+  }, 15000);
+}
+// 同期中にもう一度呼ばれたら、動いている同期に相乗りする（終わるときには、その時点の変更まで入っている）
+let syncP = null;
+function syncNow(ask, quiet) { return syncP || (syncP = syncRun(ask, quiet).finally(() => { syncP = null; })); }
+async function syncRun(ask, quiet) {
   if (!shared || syncing) return false;
   syncing = true; renderSync();
   try {
     if (!await perm(shared, ask)) { if (ask) toast('共有ファイルへのアクセスが許可されませんでした'); return false; }
-    const text = await (await shared.getFile()).text();
-    let r = {nc: 0, nm: 0};
-    if (text.trim()) {
-      let j; try { j = JSON.parse(text); } catch (e) { j = null; }
-      if (!validData(j)) { toast('共有ファイルの中身がこのツールの辞書ではありません。ファイルを確認してください'); return false; }
-      applyMasterText(); r = mergeInto(j);
+    // 読む → 合わせる → 書く → 読み直して確かめる。ほかの職員の書き込みと重なって抜けていたら、もう一度合わせて書く
+    const r = {nc: 0, nm: 0}; let ok = false, wrote = false;
+    for (let n = 0; n < 8 && !ok; n++) {
+      const j = await readShared();
+      if (j) {
+        applyMasterText(); const x = mergeInto(j); r.nc += x.nc; r.nm += x.nm;
+        if (!n || x.nc || x.nm) { save(); setMasterText(); render(); }
+        if (covers(j)) { ok = true; break; }
+      }
+      try { const w = await shared.createWritable(); await w.write(exportData()); await w.close(); wrote = true; }
+      catch (e) { if (n > 3 || (e && e.name === 'NotAllowedError')) throw e; }
+      await pause(900, 900);
     }
-    const sent = store.dirty || 0, w = await shared.createWritable(); await w.write(exportData()); await w.close();
-    store.dirty = Math.max(0, (store.dirty || 0) - sent); store.lastSync = Date.now(); needSync = false;
-    save(); setMasterText(); render();
-    toast('共有ファイルと同期しました' + (r.nm || r.nc ? `（更新された対応 ${r.nm}件・新しい顧問先 ${r.nc}件）` : ''));
+    if (!ok) { needSync = true; toast('ほかの職員の同期と重なり、確認できませんでした。少し待ってから「今すぐ同期」を押してください'); return false; }
+    store.dirty = 0; store.lastSync = Date.now(); needSync = false;
+    save(); if (wrote) lateCheck();
+    if (!quiet) toast('共有ファイルと同期しました' + (r.nm || r.nc ? `（更新された対応 ${r.nm}件・新しい顧問先 ${r.nc}件）` : ''));
     return true;
   } catch (e) {
+    if (e && e.bad) { toast('共有ファイルの中身がこのツールの辞書ではありません。ファイルを確認してください'); return false; }
     toast('共有ファイルと同期できませんでした。共有フォルダにつながっているか確認してください');
     return false;
   } finally { syncing = false; renderSync(); }
@@ -1593,10 +1647,14 @@ function askExport(c, bad, lostText) {
   return new Promise(res => {
     const d = $('xdlg'), ch = A.list.filter(e => e.to && e.to !== e.name).sort((a, b) => (b.dr + b.cr) - (a.dr + a.cr));
     const real = ch.filter(e => norm(e.to) !== e.key), looks = ch.filter(e => norm(e.to) === e.key);
+    // 前回の書き出しより後に決めた変換は、まだ一度も確かめていないので先に見せる
+    const last = c.hist.reduce((m, h) => Math.max(m, h.at || 0), 0), isNew = e => !c.map[e.key] || !((c.map[e.key].at || 0) <= last);
+    const fresh = real.filter(isNew), known = real.filter(e => !isNew(e));
+    const by = e => { const v = c.map[e.key]; return v && v.by ? `<span class="sub small" style="display:block">決めた人：${esc(v.by)}</span>` : ''; };
     const from = new Map(); for (const e of A.list) from.set(e.to, (from.get(e.to) || []).concat(e.name));
     const tbl = (list, merge) => `<div class="scroll"><table class="stack"><thead><tr><th>弥生の科目名 → 会計大将の科目</th><th class="num">件数</th><th class="num">借方の金額</th><th class="num">貸方の金額</th></tr></thead><tbody>` + list.map(e => {
       const o = merge ? from.get(e.to).filter(n => n !== e.name) : [];
-      return `<tr><td>${showName(e.name)}<span class="ar">→</span><b>${cdOf(e.to)}${merge ? esc(e.to) : showName(e.to)}</b>${o.length ? `<span class="mg">${o.map(n => `「${esc(n)}」`).join('')}と同じ科目にまとまります</span>` : ''}</td><td class="num">${nf(e.count)}件</td><td class="num">${nf(e.dr)}円</td><td class="num">${nf(e.cr)}円</td></tr>`;
+      return `<tr><td>${showName(e.name)}<span class="ar">→</span><b>${cdOf(e.to)}${merge ? esc(e.to) : showName(e.to)}</b>${o.length ? `<span class="mg">${o.map(n => `「${esc(n)}」`).join('')}と同じ科目にまとまります</span>` : ''}${merge && isNew(e) ? by(e) : ''}</td><td class="num">${nf(e.count)}件</td><td class="num">${nf(e.dr)}円</td><td class="num">${nf(e.cr)}円</td></tr>`;
     }).join('') + '</tbody></table></div>';
     const nn = newNames(), al = [];
     if (bad) al.push(`Shift_JISで書き出せない文字が${nf(bad)}か所あり、「?」に変わります（${esc(lostText)}）。残すには「やめる」を押して、弥生のデータを直すか、詳細設定の「書き出す文字コード」をUTF-8にしてください（会計大将で読み込めるかは確認が必要です）。`);
@@ -1607,7 +1665,9 @@ function askExport(c, bad, lostText) {
     $('xWho').textContent = `${c.name}　／　${file.name}`;
     $('xSum').textContent = `仕訳 ${nf(A.data)}行・借方合計 ${nf(A.drSum)}円。科目 ${nf(A.list.length)}種類のうち、別の科目に変わるもの ${nf(real.length)}、表記だけ変わるもの ${nf(looks.length)}、そのまま ${nf(A.list.length - ch.length)}。`;
     $('xBody').innerHTML = al.map(t => `<p class="al">${t}</p>`).join('') +
-      (real.length ? tbl(real, true) : '<p>別の科目に変わるものはありません。</p>') +
+      (!real.length ? '<p>別の科目に変わるものはありません。</p>' :
+        (fresh.length ? `<section class="fresh"><h3>${last ? '前回の書き出しのあとに決めた変換' : 'はじめて書き出す変換'}（${nf(fresh.length)}種類）</h3><p>ここを必ず確かめてください。</p>${tbl(fresh, true)}</section>` : '<p>前回の書き出しのあとに決めた変換はありません。</p>') +
+        (known.length ? `<h3 class="known">以前から使っている変換（${nf(known.length)}種類）</h3>${tbl(known, true)}` : '')) +
       (looks.length ? `<details><summary>表記だけ変わるもの（${nf(looks.length)}種類）</summary>${tbl(looks, false)}</details>` : '');
     // 見落とすと影響が大きい注意があるときは、確かめた印を付けるまで書き出せない
     const must = odd || opp.length > 0;
